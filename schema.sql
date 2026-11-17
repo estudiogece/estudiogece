@@ -110,6 +110,7 @@ CREATE TABLE IF NOT EXISTS leads (
   valor      REAL,
   notas      TEXT,
   convertido INTEGER DEFAULT 0,   -- 1 = já virou conta de cliente
+  projeto_id TEXT,                -- projeto (proposta) ligado a este lead; NULL = ainda sem projeto
   created_at INTEGER NOT NULL
 );
 

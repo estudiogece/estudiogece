@@ -436,7 +436,7 @@ const TABLES = {
   financeiro: { descricao: "descricao", tipo: "tipo", valor: "valor", vencimento: "vencimento", status: "status", projetoId: "projeto_id", caixaId: "caixa_id" },
   caixa: { data: "data", tipo: "tipo", valor: "valor", descricao: "descricao", categoria: "categoria", fonte: "fonte", projetoId: "projeto_id" },
   eventos: { titulo: "titulo", data: "data", hora: "hora", horaFim: "hora_fim", tipo: "tipo", projetoId: "projeto_id", notas: "notas", meet: "meet", gcalId: "gcal_id" },
-  leads: { nome: "nome", contato: "contato", telefone: "telefone", email: "email", instagram: "instagram", origem: "origem", interesse: "interesse", status: "status", valor: "valor", notas: "notas", convertido: "convertido" },
+  leads: { nome: "nome", contato: "contato", telefone: "telefone", email: "email", instagram: "instagram", origem: "origem", interesse: "interesse", status: "status", valor: "valor", notas: "notas", convertido: "convertido", projetoId: "projeto_id" },
   arquivos: { nome: "nome", url: "url", projetoId: "projeto_id" },
   visitas: { projetoId: "projeto_id", data: "data", nota: "nota" },
   posts: { data: "data", canal: "canal", formato: "formato", titulo: "titulo", legenda: "legenda", status: "status", alcance: "alcance", curtidas: "curtidas", notas: "notas", ordem: "ordem" },

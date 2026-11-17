@@ -384,6 +384,12 @@
   .pj-fact .s .muted { color: var(--muted); font-weight: 500; } .pj-fact .s .warn { color: var(--warn); } .pj-fact .s .ok { color: var(--ok); }
   .etapa-row input[type=number] { flex: 0 0 auto; width: 74px; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); }
 
+  /* Leads dentro da aba Projetos (propostas) */
+  .pj-card.lead { border-style: dashed; border-left-style: solid; background: #fffdfb; }
+  .pj-leadtag { cursor: pointer; font-size: 11px; font-weight: 600; color: var(--warn); background: #fbe9d9; border-radius: 6px; padding: 1px 7px; }
+  .pj-acts .btn { white-space: nowrap; }
+  @media (max-width: 560px) { .pj-card.lead .pj-top { flex-direction: column; } }
+
   /* Lembretes */
   .lembrete { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
   .lembrete:last-child { border-bottom: none; }
@@ -2501,7 +2507,9 @@ function renderProjetos() {
 
   const hoje = todayISO();
   const todos = DB.all('projetos').map(p => ({ p, s: projSituacao(p) }));
-  const conta = k => todos.filter(x => k === 'atraso' ? x.s.alerta : x.p.status === k).length;
+  // Leads em negociação que ainda não têm projeto: aparecem em Propostas como cartão de lead.
+  const leadsSoltos = DB.all('leads').filter(l => l.status === 'negociacao' && !(l.projetoId && DB.get('projetos', l.projetoId)));
+  const conta = k => todos.filter(x => k === 'atraso' ? x.s.alerta : x.p.status === k).length + (k === 'proposta' ? leadsSoltos.length : 0);
   let list = todos.slice();
   if (projFilter.status === 'atraso') list = list.filter(x => x.s.alerta);
   else if (projFilter.status) list = list.filter(x => x.p.status === projFilter.status);
@@ -2592,7 +2600,7 @@ function renderProjetos() {
           <div class="pj-id">
             <div class="pj-nome">${esc(p.nome)} ${badge(p.status, T.projStatus[p.status] || p.status)}</div>
             <div class="pj-sub">${esc(p.cliente || 'Sem cliente')} · ${T.tipologia[p.tipologia] || 'Tipologia não informada'}</div>
-            <div class="pj-tags">${drive}${contas}${visitasB}${ttBadge}${s.pend.length ? `<span class="pj-pend" data-pj-pend title="${esc(s.pend.map(l => l.texto).join(' · '))}">☐ ${s.pend.length} pendência${s.pend.length > 1 ? 's' : ''}</span>` : ''}</div>
+            <div class="pj-tags">${drive}${contas}${visitasB}${ttBadge}${(() => { const l = DB.all('leads').find(l => l.projetoId === p.id); return l ? `<span class="pj-leadtag" data-pj-lead="${l.id}" title="Abrir o lead ligado a este projeto">Lead · ${T.leadStatus[l.status] || l.status}</span>` : ''; })()}${s.pend.length ? `<span class="pj-pend" data-pj-pend title="${esc(s.pend.map(l => l.texto).join(' · '))}">☐ ${s.pend.length} pendência${s.pend.length > 1 ? 's' : ''}</span>` : ''}</div>
           </div>
           <div class="pj-acts">
             <button class="tt-icon-btn${ttOpen ? ' on' : ''}${ttPaused ? ' paused' : ''}" data-tt="${p.id}" title="${ttLbl}" aria-label="${ttLbl}">${(!ttOpen || ttPaused) ? IC_PLAY : IC_PAUSE}</button>
@@ -2604,24 +2612,47 @@ function renderProjetos() {
   };
 
   // Em "Todos" e "Com atraso" os projetos aparecem agrupados por status, nesta ordem.
-  const grupos = PROJ_ORD.map(k => ({ k, itens: list.filter(x => x.p.status === k) })).filter(g => g.itens.length);
+  const leadsVis = (projFilter.status === '' || projFilter.status === 'proposta')
+    ? leadsSoltos.filter(l => !projFilter.q || (l.nome || '').toLowerCase().includes(projFilter.q.toLowerCase())) : [];
+  const leadCard = l => {
+    const contato = [l.telefone ? esc(maskTelefone(l.telefone)) : '', l.email ? esc(l.email) : '', l.instagram ? '@' + esc(String(l.instagram).replace(/^@/, '')) : ''].filter(Boolean).join(' · ') || esc(l.contato || '—');
+    return `
+      <div class="pj-card lead" data-lead="${l.id}" style="border-left-color:${PROJ_COR.proposta}">
+        <div class="pj-top">
+          <div class="pj-id">
+            <div class="pj-nome">${esc(l.nome)} <span class="badge negociacao">Lead em negociação</span></div>
+            <div class="pj-sub">${T.tipologia[l.interesse] || 'Interesse não informado'}${l.origem ? ' · origem: ' + esc(l.origem) : ''}</div>
+          </div>
+          <div class="pj-acts">
+            <button class="btn subtle sm" data-lead-open>Abrir lead</button>
+            <button class="btn sm" data-lead-proj title="Cria o projeto em Proposta já ligado a este lead">Criar projeto</button>
+          </div>
+        </div>
+        <div class="pj-facts">
+          ${fato('Situação', 'Ainda sem projeto', 'Crie o projeto quando montar a proposta', 'muted')}
+          ${fato('Contato', contato, '', 'muted')}
+          ${fato('Valor estimado', l.valor ? fmtMoney(l.valor) : '—', '', 'muted')}
+        </div>
+      </div>`;
+  };
+  const grupos = PROJ_ORD.map(k => ({ k, itens: list.filter(x => x.p.status === k), leads: k === 'proposta' ? leadsVis : [] })).filter(g => g.itens.length || g.leads.length);
   const fora = list.filter(x => !PROJ_ORD.includes(x.p.status));
   if (fora.length) grupos.push({ k: '', itens: fora });
   const corpo = grupos.map(g => `
-      <div class="pj-group-h"><i style="background:${PROJ_COR[g.k] || 'var(--line)'}"></i>${PROJ_GRUPO[g.k] || 'Sem status'} <span>${g.itens.length}</span></div>
-      ${g.itens.map(card).join('')}`).join('');
+      <div class="pj-group-h"><i style="background:${PROJ_COR[g.k] || 'var(--line)'}"></i>${PROJ_GRUPO[g.k] || 'Sem status'} <span>${g.itens.length + (g.leads || []).length}</span></div>
+      ${g.itens.map(card).join('')}${(g.leads || []).map(leadCard).join('')}`).join('');
 
   view().innerHTML = `
     <div class="toolbar pj-toolbar">
       <input type="search" id="pq" placeholder="Buscar projeto ou cliente…" value="${esc(projFilter.q)}">
       <div class="seg pj-tabs">
-        ${tab('', 'Todos', todos.length)}
+        ${tab('', 'Todos', todos.length + leadsSoltos.length)}
         ${PROJ_ORD.map(k => tab(k, PROJ_GRUPO[k], conta(k))).join('')}
         ${conta('atraso') ? tab('atraso', '⚠ Com atraso', conta('atraso'), ' warn') : ''}
       </div>
     </div>
     ${resumo.length ? `<div class="pj-resumo"><strong>Atenção:</strong> ${resumo.join('<span class="sep">·</span>')}</div>` : (todos.length ? `<div class="pj-resumo ok">✓ Nada atrasado: etapas, parcelas e prazos finais em dia.</div>` : '')}
-    ${list.length ? corpo : `<div class="card"><div class="empty"><strong>Nenhum projeto ${projFilter.q || projFilter.status ? 'encontrado' : 'cadastrado'}.</strong>${projFilter.q || projFilter.status ? 'Tente outro filtro ou busca.' : 'Cadastre projetos para acompanhar prazos e valores.'}</div></div>`}`;
+    ${(list.length || leadsVis.length) ? corpo : `<div class="card"><div class="empty"><strong>Nenhum projeto ${projFilter.q || projFilter.status ? 'encontrado' : 'cadastrado'}.</strong>${projFilter.q || projFilter.status ? 'Tente outro filtro ou busca.' : 'Cadastre projetos para acompanhar prazos e valores.'}</div></div>`}`;
 
   $('#pq').oninput = e => { projFilter.q = e.target.value; renderProjetos(); const el=$('#pq'); el.focus(); el.setSelectionRange(el.value.length,el.value.length); };
   view().querySelectorAll('[data-pst]').forEach(b => b.onclick = () => { projFilter.status = b.dataset.pst; renderProjetos(); });
@@ -2630,6 +2661,9 @@ function renderProjetos() {
     const p = DB.get('projetos', el.closest('[data-pj]').dataset.pj); if (!p) return;
     if (el.dataset.pjAct === 'cron') cronogramaModal(p); else openPagamentosModal(p);
   });
+  view().querySelectorAll('[data-pj-lead]').forEach(el => el.onclick = () => { const l = DB.get('leads', el.dataset.pjLead); if (l) leadForm(l); });
+  view().querySelectorAll('[data-lead-open]').forEach(b => b.onclick = () => { const l = DB.get('leads', b.closest('[data-lead]').dataset.lead); if (l) leadForm(l); });
+  view().querySelectorAll('[data-lead-proj]').forEach(b => b.onclick = async () => { b.disabled = true; const l = DB.get('leads', b.closest('[data-lead]').dataset.lead); if (l) await criarProjetoDoLead(l); });
   view().querySelectorAll('[data-pj-pend]').forEach(el => el.onclick = () => { const p = DB.get('projetos', el.closest('[data-pj]').dataset.pj); if (p) pendenciasModal(p); });
   view().querySelectorAll('[data-tt]').forEach(b => b.onclick = async () => {
     b.disabled = true;
@@ -2653,6 +2687,20 @@ function renderProjetos() {
       { label: 'Excluir', danger: true, onClick: () => confirmDelete(p.nome, async () => { await DB.remove('projetos', p.id); renderProjetos(); toast('Projeto removido.'); }) },
     ]);
   });
+}
+// Cria o projeto (em Proposta) a partir de um lead e liga os dois.
+async function criarProjetoDoLead(l) {
+  try {
+    const antes = new Set(DB.all('projetos').map(p => p.id));
+    await api('POST', '/admin/projetos', { nome: l.nome, cliente: l.nome, tipologia: T.tipologia[l.interesse] ? l.interesse : 'residencial', status: 'proposta', valor: Number(l.valor) || 0, notas: l.notas || '' });
+    await DB.load();
+    const p = DB.all('projetos').find(x => !antes.has(x.id) && x.nome === l.nome);
+    if (!p) { renderProjetos(); toast('Projeto criado, mas não consegui ligar ao lead — vincule pelo lead.'); return; }
+    await DB.upsert('leads', { ...l, projetoId: p.id });
+    renderProjetos();
+    toast('Projeto criado em Proposta e ligado ao lead. Ajuste o nome e os dados.');
+    projetoForm(DB.get('projetos', p.id));
+  } catch (e) { renderProjetos(); toast(e.message || 'Erro ao criar o projeto.'); }
 }
 // Pendências de um projeto = lembretes vinculados a ele (aparecem também nos Lembretes do Dashboard).
 function pendenciasModal(p) {
@@ -2732,6 +2780,10 @@ function projetoForm(rec = {}) {
     const clientIds = [...document.querySelectorAll('#modalForm input[name=clientIds]:checked')].map(el => el.value);
     const financeiroIds = [...document.querySelectorAll('#modalForm input[name=financeiroIds]:checked')].map(el => el.value).filter(id => clientIds.includes(id));
     await DB.upsert('projetos', { ...rec, ...fd, clientIds, financeiroIds, local, etapas: JSON.stringify(etapas), etapasPrazos: JSON.stringify(etapasPrazos), etapasHoras: JSON.stringify(etapasHoras), quitado });
+    if (rec.id && rec.status === 'proposta' && fd.status === 'andamento') {
+      const l = DB.all('leads').find(l => l.projetoId === rec.id && (l.status === 'novo' || l.status === 'negociacao'));
+      if (l) await DB.upsert('leads', { ...l, status: 'ganho' });
+    }
     renderProjetos(); toast(rec.id?'Projeto atualizado.':'Projeto cadastrado.');
   });
   initUfCidade($('#modalForm'), rec.local);
@@ -3728,7 +3780,7 @@ function leadContatos(l) {
 }
 function leadRow(l) {
   return `<tr>
-    <td class="strong">${esc(l.nome)}</td>
+    <td class="strong">${esc(l.nome)}${l.projetoId && DB.get('projetos', l.projetoId) ? `<span class="l-proj" title="Projeto vinculado">${esc(projName(l.projetoId))}</span>` : ''}</td>
     <td>${leadContatos(l)}</td>
     <td>${esc(l.origem||'—')}</td>
     <td>${T.tipologia[l.interesse]||'—'}</td>
@@ -3811,8 +3863,18 @@ function leadForm(rec = {}) {
       <div class="field"><label>Status</label><select name="status">${options(T.leadStatus, rec.status||'novo')}</select></div>
     </div>
     <div class="field"><label>Valor estimado (R$)</label><input name="valor" type="number" step="0.01" min="0" value="${rec.valor??''}" placeholder="0,00"></div>
+    <div class="field"><label>Projeto vinculado</label><select name="projetoId"><option value="">— Nenhum (aparece em Propostas como lead) —</option>${DB.all('projetos').map(p => `<option value="${p.id}"${p.id === rec.projetoId ? ' selected' : ''}>${esc(p.nome)} · ${T.projStatus[p.status] || p.status}</option>`).join('')}</select><div class="sub" style="margin-top:4px">Lead em negociação aparece na aba Projetos, em Propostas. Vinculado a um projeto, os dois andam juntos: lead ganho → projeto em andamento.</div></div>
     <div class="field"><label>Observações</label><textarea name="notas" placeholder="Necessidade, próximos passos…">${esc(rec.notas||'')}</textarea></div>
-  `, async fd => { await DB.upsert('leads', { ...rec, ...fd }); renderClientes(); toast(rec.id?'Lead atualizado.':'Lead cadastrado.'); });
+  `, async fd => {
+    const novo = { ...rec, ...fd, projetoId: fd.projetoId || null };
+    await DB.upsert('leads', novo);
+    // Lead ganho com proposta vinculada: o projeto sai de Proposta e entra Em andamento.
+    const p = novo.projetoId ? DB.get('projetos', novo.projetoId) : null;
+    let extra = '';
+    if (p && novo.status === 'ganho' && p.status === 'proposta') { await DB.upsert('projetos', { ...p, status: 'andamento' }); extra = ` Projeto “${p.nome}” passou para Em andamento.`; }
+    ROUTES[currentRoute()]();
+    toast((rec.id?'Lead atualizado.':'Lead cadastrado.') + extra);
+  });
 }
 
 /* ---------- Clientes (contas que se cadastraram no portal) ---------- */
