@@ -15,8 +15,8 @@ const SECOES = [
     ["email", "E-mail"],
     ["telefone", "Telefone / WhatsApp"],
     ["pf_pj", "Pessoa física / jurídica"],
-    ["documento", "CPF / CNPJ"],
-    ["cidade_uf", "Cidade / UF"],
+    ["cidade", "Cidade"],
+    ["uf", "UF"],
     ["origem", "Como conheceu o Estúdio"],
   ]],
   ["2. Natureza do projeto", [
@@ -99,8 +99,50 @@ function montarSecoes(data) {
   return lista.concat(SECOES_FIM);
 }
 
+// Cria um lead no painel a partir do questionário do site. Não lança: se o
+// banco falhar, o briefing por e-mail continua sendo enviado normalmente.
+// Reenvios do mesmo e-mail em até 12h atualizam o lead existente (sem duplicar).
+async function criarLeadDoQuestionario(env, data) {
+  if (!env.DB) return;
+  const nome = fmt(data.nome), email = fmt(data.email), telefone = fmt(data.telefone);
+  if (!nome) return;
+  const interesse = [fmt(data.perfil), fmt(data.tipo_imovel)].filter(Boolean).join(" · ") || null;
+  const linhasNotas = [
+    ["Cidade", fmt(data.cidade)],
+    ["UF", fmt(data.uf)],
+    ["Como conheceu", fmt(data.origem)],
+    ["Serviços", fmt(data.servicos)],
+    ["Verba (projeto)", fmt(data.verba)],
+    ["Investimento (obra)", fmt(data.investimento)],
+    ["Urgência", fmt(data.urgencia)],
+    ["Início do projeto", fmt(data.inicio_projeto)],
+    ["Disponibilidade", fmt(data.disponibilidade)],
+    ["Algo mais", fmt(data.algo_mais)],
+  ].filter(([, v]) => v !== "").map(([k, v]) => `${k}: ${v}`);
+  const notas = ["Via questionário do site.", ...linhasNotas].join("\n");
+  const agora = Date.now();
+  const recente = email
+    ? await env.DB.prepare(
+        "SELECT id FROM leads WHERE email=? AND created_at > ? ORDER BY created_at DESC LIMIT 1"
+      ).bind(email, agora - 12 * 60 * 60 * 1000).first()
+    : null;
+  if (recente) {
+    await env.DB.prepare(
+      "UPDATE leads SET nome=?, telefone=?, interesse=?, notas=?, created_at=? WHERE id=?"
+    ).bind(nome, telefone || null, interesse, notas, agora, recente.id).run();
+    return;
+  }
+  await env.DB.prepare(
+    `INSERT INTO leads (id, nome, telefone, email, origem, interesse, status, notas, convertido, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`
+  ).bind(crypto.randomUUID(), nome, telefone || null, email || null,
+    "Questionário do site", interesse, "novo", notas, agora).run();
+}
+
 async function handleOrcamento(request, env) {
   try {
+    const rl = await rateLimit(env, "orcamento:" + clientIp(request), 6, 10 * 60 * 1000);
+    if (!rl.ok) return tooMany(rl.retryAfter);
     if (!env.RESEND_API_KEY) {
       return json({ ok: false, error: "Configuração de envio ausente." }, 500);
     }
@@ -118,6 +160,8 @@ async function handleOrcamento(request, env) {
     if (!fmt(data.nome) || !fmt(data.telefone) || !fmt(data.email)) {
       return json({ ok: false, error: "Nome, e-mail e telefone são obrigatórios." }, 400);
     }
+    // Registra o lead no painel antes do e-mail: se o envio falhar, o contato não se perde.
+    try { await criarLeadDoQuestionario(env, data); } catch (e) { console.error("lead:", e); }
     const secoes = montarSecoes(data);
     let html = `<div style="font-family:system-ui,Arial,sans-serif;max-width:660px">
       <h2 style="color:#561624;margin:0 0 4px">Novo briefing — Estúdio Gecê</h2>
@@ -148,8 +192,8 @@ async function handleOrcamento(request, env) {
       }),
     });
     if (!resp.ok) {
-      const err = await resp.text();
-      return json({ ok: false, error: "Falha ao enviar o e-mail.", detail: err }, 502);
+      console.error("resend:", await resp.text());
+      return json({ ok: false, error: "Falha ao enviar o e-mail." }, 502);
     }
     return json({ ok: true });
   } catch (e) {
@@ -248,6 +292,8 @@ const emailOk = (e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
 
 async function handleRegister(request, env) {
   if (!env.SESSION_SECRET) return json({ ok: false, error: "Servidor não configurado." }, 500);
+  const rl = await rateLimit(env, "register:" + clientIp(request), 5, 60 * 60 * 1000);
+  if (!rl.ok) return tooMany(rl.retryAfter);
   const b = await readBody(request);
   const name = String(b.name || "").trim();
   const email = String(b.email || "").trim().toLowerCase();
@@ -269,6 +315,8 @@ async function handleRegister(request, env) {
 
 async function handleLogin(request, env) {
   if (!env.SESSION_SECRET) return json({ ok: false, error: "Servidor não configurado." }, 500);
+  const rl = await rateLimit(env, "login:" + clientIp(request), 10, 10 * 60 * 1000);
+  if (!rl.ok) return tooMany(rl.retryAfter);
   const b = await readBody(request);
   const email = String(b.email || "").trim().toLowerCase();
   const senha = String(b.senha || "");
@@ -314,25 +362,75 @@ async function handleMe(request, env) {
 // API de dados (D1). Campos expostos em camelCase -> colunas no banco.
 // ============================================================
 const TABLES = {
-  projetos: { nome: "nome", cliente: "cliente", clientId: "client_id", tipologia: "tipologia", status: "status", fase: "fase", etapas: "etapas", valor: "valor", prazo: "prazo", local: "local", notas: "notas" },
-  financeiro: { descricao: "descricao", tipo: "tipo", valor: "valor", vencimento: "vencimento", status: "status", projetoId: "projeto_id" },
-  eventos: { titulo: "titulo", data: "data", hora: "hora", tipo: "tipo", projetoId: "projeto_id", notas: "notas", meet: "meet", gcalId: "gcal_id" },
-  leads: { nome: "nome", contato: "contato", origem: "origem", interesse: "interesse", status: "status", valor: "valor", notas: "notas" },
+  projetos: { nome: "nome", cliente: "cliente", clientId: "client_id", tipologia: "tipologia", status: "status", fase: "fase", etapas: "etapas", etapasPrazos: "etapas_prazos", etapasHoras: "etapas_horas", valor: "valor", prazo: "prazo", local: "local", notas: "notas", quitado: "quitado", visitasTotal: "visitas_total" },
+  financeiro: { descricao: "descricao", tipo: "tipo", valor: "valor", vencimento: "vencimento", status: "status", projetoId: "projeto_id", caixaId: "caixa_id" },
+  caixa: { data: "data", tipo: "tipo", valor: "valor", descricao: "descricao", categoria: "categoria", fonte: "fonte", projetoId: "projeto_id" },
+  eventos: { titulo: "titulo", data: "data", hora: "hora", horaFim: "hora_fim", tipo: "tipo", projetoId: "projeto_id", notas: "notas", meet: "meet", gcalId: "gcal_id" },
+  leads: { nome: "nome", contato: "contato", telefone: "telefone", email: "email", instagram: "instagram", origem: "origem", interesse: "interesse", status: "status", valor: "valor", notas: "notas", convertido: "convertido" },
   arquivos: { nome: "nome", url: "url", projetoId: "projeto_id" },
-  posts: { data: "data", canal: "canal", formato: "formato", titulo: "titulo", legenda: "legenda", status: "status", alcance: "alcance", curtidas: "curtidas", notas: "notas" },
+  visitas: { projetoId: "projeto_id", data: "data", nota: "nota" },
+  posts: { data: "data", canal: "canal", formato: "formato", titulo: "titulo", legenda: "legenda", status: "status", alcance: "alcance", curtidas: "curtidas", notas: "notas", ordem: "ordem" },
   campanhas: { nome: "nome", canal: "canal", objetivo: "objetivo", inicio: "inicio", fim: "fim", investimento: "investimento", leads: "leads", alcance: "alcance", status: "status", notas: "notas" },
-  lembretes: { texto: "texto", feito: "feito" },
+  lembretes: { texto: "texto", notas: "notas", feito: "feito", feitoAt: "feito_at", projetoId: "projeto_id" },
+  metas: { titulo: "titulo", unidade: "unidade", alvo: "alvo", atual: "atual", prazo: "prazo", notas: "notas" },
+  apontamentos: { projetoId: "projeto_id", etapa: "etapa", inicio: "inicio", fim: "fim", duracao: "duracao", nota: "nota", acumulado: "acumulado", pausado: "pausado" },
 };
 const selectList = (table) => ["id", "created_at", ...Object.entries(TABLES[table]).map(([a, d]) => `${d} AS ${a}`)].join(", ");
 
 async function projetosWithClient(env, whereClientId) {
   let sql = `SELECT p.id, p.created_at, p.nome, p.cliente, p.client_id AS clientId, p.tipologia, p.status,
-    p.fase, p.etapas, p.valor, p.prazo, p.local, p.notas, u.name AS clientNome, u.email AS clientEmail
-    FROM projetos p LEFT JOIN users u ON u.id = p.client_id`;
+    p.fase, p.etapas, p.etapas_prazos AS etapasPrazos, p.etapas_horas AS etapasHoras, p.valor, p.prazo, p.local, p.notas, p.quitado, p.visitas_total AS visitasTotal
+    FROM projetos p`;
   const binds = [];
-  if (whereClientId) { sql += " WHERE p.client_id = ?"; binds.push(whereClientId); }
+  // Filtro do portal: projeto aparece se o cliente estiver vinculado (tabela de junção).
+  if (whereClientId) { sql += " WHERE p.id IN (SELECT projeto_id FROM projeto_clientes WHERE client_id = ?)"; binds.push(whereClientId); }
   sql += " ORDER BY p.created_at DESC";
-  return (await env.DB.prepare(sql).bind(...binds).all()).results || [];
+  const projetos = (await env.DB.prepare(sql).bind(...binds).all()).results || [];
+  return attachClientes(env, projetos);
+}
+
+// Anexa a lista de contas de cliente vinculadas a cada projeto (many-to-many).
+// Também popula clientId/clientNome/clientEmail apontando para o 1º vínculo (cliente primário),
+// mantendo compatibilidade com quem espera um único cliente.
+async function attachClientes(env, projetos) {
+  if (!projetos.length) return projetos;
+  const ids = projetos.map((p) => p.id);
+  const ph = ids.map(() => "?").join(",");
+  const rows = (await env.DB.prepare(
+    `SELECT pc.projeto_id AS projetoId, pc.ve_financeiro AS veFinanceiro, u.id AS id, u.name AS name, u.email AS email
+     FROM projeto_clientes pc JOIN users u ON u.id = pc.client_id
+     WHERE pc.projeto_id IN (${ph}) ORDER BY pc.created_at ASC`
+  ).bind(...ids).all()).results || [];
+  const byProj = {};
+  rows.forEach((r) => { (byProj[r.projetoId] = byProj[r.projetoId] || []).push({ id: r.id, name: r.name, email: r.email, veFinanceiro: r.veFinanceiro ? 1 : 0 }); });
+  projetos.forEach((p) => {
+    const cs = byProj[p.id] || [];
+    p.clientes = cs;
+    p.clientIds = cs.map((c) => c.id);
+    const first = cs[0] || null;
+    p.clientId = first ? first.id : null;
+    p.clientNome = first ? first.name : null;
+    p.clientEmail = first ? first.email : null;
+  });
+  return projetos;
+}
+
+function normalizeClientIds(v) {
+  if (Array.isArray(v)) return [...new Set(v.filter(Boolean).map(String))];
+  if (typeof v === "string" && v) return [v];
+  return [];
+}
+// Substitui o conjunto de clientes vinculados de um projeto. financeiroIds = subconjunto
+// (por id) que enxerga o financeiro; os demais veem o projeto mas não os valores.
+async function syncProjetoClientes(env, projetoId, clientIds, financeiroIds) {
+  const ids = normalizeClientIds(clientIds);
+  const fin = new Set(normalizeClientIds(financeiroIds));
+  await env.DB.prepare("DELETE FROM projeto_clientes WHERE projeto_id = ?").bind(projetoId).run();
+  const now = Date.now();
+  for (const cid of ids) {
+    await env.DB.prepare("INSERT OR IGNORE INTO projeto_clientes (projeto_id, client_id, ve_financeiro, created_at) VALUES (?,?,?,?)")
+      .bind(projetoId, cid, fin.has(cid) ? 1 : 0, now).run();
+  }
 }
 
 async function attachArquivos(env, projetos) {
@@ -340,7 +438,7 @@ async function attachArquivos(env, projetos) {
   const ids = projetos.map((p) => p.id);
   const ph = ids.map(() => "?").join(",");
   const files = (await env.DB.prepare(
-    `SELECT id, projeto_id AS projetoId, nome, url, created_at FROM arquivos WHERE projeto_id IN (${ph}) ORDER BY created_at DESC`
+    `SELECT id, projeto_id AS projetoId, nome, url, visto_em AS vistoEm, visto_count AS vistoCount, created_at FROM arquivos WHERE projeto_id IN (${ph}) ORDER BY created_at DESC`
   ).bind(...ids).all()).results || [];
   const byProj = {};
   files.forEach((f) => { (byProj[f.projetoId] = byProj[f.projetoId] || []).push(f); });
@@ -348,20 +446,37 @@ async function attachArquivos(env, projetos) {
   return projetos;
 }
 
+async function attachVisitas(env, projetos) {
+  if (!projetos.length) return projetos;
+  const ids = projetos.map((p) => p.id);
+  const ph = ids.map(() => "?").join(",");
+  const rows = (await env.DB.prepare(
+    `SELECT id, projeto_id AS projetoId, data, nota, created_at FROM visitas WHERE projeto_id IN (${ph}) ORDER BY data ASC, created_at ASC`
+  ).bind(...ids).all()).results || [];
+  const byProj = {};
+  rows.forEach((v) => { (byProj[v.projetoId] = byProj[v.projetoId] || []).push(v); });
+  projetos.forEach((p) => { p.visitas = byProj[p.id] || []; });
+  return projetos;
+}
+
 async function handleAdminData(env) {
-  const [projetos, financeiro, eventos, leads, clientes, posts, campanhas, lembretes] = await Promise.all([
-    projetosWithClient(env, null).then((ps) => attachArquivos(env, ps)),
+  const [projetos, financeiro, caixa, eventos, leads, clientes, posts, campanhas, lembretes, metas, apontamentos, visitas] = await Promise.all([
+    projetosWithClient(env, null).then((ps) => attachArquivos(env, ps)).then((ps) => attachVisitas(env, ps)),
     env.DB.prepare(`SELECT ${selectList("financeiro")} FROM financeiro ORDER BY vencimento DESC`).all().then((r) => r.results || []),
+    env.DB.prepare(`SELECT ${selectList("caixa")} FROM caixa ORDER BY data DESC, created_at DESC`).all().then((r) => r.results || []),
     env.DB.prepare(`SELECT ${selectList("eventos")} FROM eventos ORDER BY data ASC`).all().then((r) => r.results || []),
     env.DB.prepare(`SELECT ${selectList("leads")} FROM leads ORDER BY created_at DESC`).all().then((r) => r.results || []),
     env.DB.prepare(`SELECT id, name, email, telefone, ativo, created_at,
-      (SELECT COUNT(*) FROM projetos p WHERE p.client_id = users.id) AS numProjetos
+      (SELECT COUNT(*) FROM projeto_clientes pc WHERE pc.client_id = users.id) AS numProjetos
       FROM users WHERE role='client' ORDER BY created_at DESC`).all().then((r) => r.results || []),
     env.DB.prepare(`SELECT ${selectList("posts")} FROM posts ORDER BY data DESC`).all().then((r) => r.results || []),
     env.DB.prepare(`SELECT ${selectList("campanhas")} FROM campanhas ORDER BY created_at DESC`).all().then((r) => r.results || []),
     env.DB.prepare(`SELECT ${selectList("lembretes")} FROM lembretes ORDER BY created_at DESC`).all().then((r) => r.results || []),
+    env.DB.prepare(`SELECT ${selectList("metas")} FROM metas ORDER BY created_at ASC`).all().then((r) => r.results || []),
+    env.DB.prepare(`SELECT ${selectList("apontamentos")} FROM apontamentos ORDER BY inicio DESC`).all().then((r) => r.results || []),
+    env.DB.prepare(`SELECT ${selectList("visitas")} FROM visitas ORDER BY data ASC`).all().then((r) => r.results || []),
   ]);
-  return json({ projetos, financeiro, eventos, leads, clientes, posts, campanhas, lembretes });
+  return json({ projetos, financeiro, caixa, eventos, leads, clientes, posts, campanhas, lembretes, metas, apontamentos, visitas });
 }
 
 function pickFields(table, body) {
@@ -372,31 +487,49 @@ function pickFields(table, body) {
   return { cols, vals };
 }
 async function handleAdminCreate(env, table, body) {
+  // Múltiplos clientes por projeto: clientIds não é coluna — vai para a tabela de junção.
+  let clientIds = null, financeiroIds = null;
+  if (table === "projetos" && "clientIds" in body) {
+    clientIds = normalizeClientIds(body.clientIds);
+    financeiroIds = normalizeClientIds(body.financeiroIds);
+    delete body.clientIds; delete body.financeiroIds;
+    body.clientId = clientIds[0] || null; // coluna = cliente primário (1º vínculo)
+  }
   const { cols, vals } = pickFields(table, body);
   const id = crypto.randomUUID(), createdAt = Date.now();
   const allCols = ["id", ...cols, "created_at"], allVals = [id, ...vals, createdAt];
   await env.DB.prepare(`INSERT INTO ${table} (${allCols.join(",")}) VALUES (${allCols.map(() => "?").join(",")})`).bind(...allVals).run();
+  if (clientIds) { await syncProjetoClientes(env, id, clientIds, financeiroIds); }
   const record = table === "projetos"
     ? (await projetosWithClient(env, null)).find((p) => p.id === id)
     : await env.DB.prepare(`SELECT ${selectList(table)} FROM ${table} WHERE id=?`).bind(id).first();
-  if (table === "projetos" && body.clientId) { try { await notifyProjectLinked(env, id); } catch {} }
+  if (table === "projetos" && clientIds && clientIds.length) { try { await notifyProjectClients(env, id, clientIds); } catch {} }
   if (table === "arquivos" && body.projetoId) { try { await notifyNewFile(env, body.projetoId, body.nome); } catch {} }
   return json({ ok: true, record });
 }
 async function handleAdminUpdate(env, table, id, body) {
-  let oldClient = null;
-  if (table === "projetos") {
-    const old = await env.DB.prepare("SELECT client_id FROM projetos WHERE id=?").bind(id).first();
-    oldClient = old ? old.client_id : null;
+  let clientIds = null, financeiroIds = null, oldSet = new Set();
+  if (table === "projetos" && "clientIds" in body) {
+    clientIds = normalizeClientIds(body.clientIds);
+    financeiroIds = normalizeClientIds(body.financeiroIds);
+    delete body.clientIds; delete body.financeiroIds;
+    body.clientId = clientIds[0] || null;
+    const old = (await env.DB.prepare("SELECT client_id FROM projeto_clientes WHERE projeto_id=?").bind(id).all()).results || [];
+    oldSet = new Set(old.map((r) => r.client_id));
   }
   const { cols, vals } = pickFields(table, body);
   if (cols.length) {
     await env.DB.prepare(`UPDATE ${table} SET ${cols.map((c) => c + "=?").join(",")} WHERE id=?`).bind(...vals, id).run();
   }
+  if (clientIds) { await syncProjetoClientes(env, id, clientIds, financeiroIds); }
   const record = table === "projetos"
     ? (await projetosWithClient(env, null)).find((p) => p.id === id)
     : await env.DB.prepare(`SELECT ${selectList(table)} FROM ${table} WHERE id=?`).bind(id).first();
-  if (table === "projetos" && body.clientId && body.clientId !== oldClient) { try { await notifyProjectLinked(env, id); } catch {} }
+  // Notifica apenas as contas recém-vinculadas.
+  if (table === "projetos" && clientIds) {
+    const added = clientIds.filter((c) => !oldSet.has(c));
+    if (added.length) { try { await notifyProjectClients(env, id, added); } catch {} }
+  }
   return json({ ok: true, record });
 }
 async function handleAdminDelete(env, table, id) {
@@ -408,16 +541,38 @@ async function handlePortalData(env, session) {
   if (session.role === "admin") return json({ user: { name: "Gabriel Câmara", role: "admin" }, projetos: [], eventos: [], financeiro: [] });
   const uid = session.sub;
   const user = await env.DB.prepare("SELECT name,email FROM users WHERE id=?").bind(uid).first();
-  const projetos = await attachArquivos(env, await projetosWithClient(env, uid));
+  const projetos = await attachVisitas(env, await attachArquivos(env, await projetosWithClient(env, uid)));
+  // Financeiro só aparece para contas com ve_financeiro=1 neste projeto. As demais
+  // (ex.: construtora/engenheiro compartilhados) veem projeto/arquivos, mas não valores.
+  const payIds = projetos.filter((p) => (p.clientes || []).some((c) => c.id === uid && c.veFinanceiro)).map((p) => p.id);
+  // Contas de cliente vinculadas não vão para o payload do portal (só interessa ao admin).
+  // Campos de controle interno também ficam de fora.
+  projetos.forEach((p) => { delete p.prazo; delete p.etapasPrazos; delete p.etapasHoras; delete p.clientes; delete p.clientIds; });
   const ids = projetos.map((p) => p.id);
   let eventos = [], financeiro = [];
   if (ids.length) {
     const ph = ids.map(() => "?").join(",");
     eventos = (await env.DB.prepare(`SELECT ${selectList("eventos")} FROM eventos WHERE projeto_id IN (${ph}) ORDER BY data ASC`).bind(...ids).all()).results || [];
+  }
+  if (payIds.length) {
+    const ph = payIds.map(() => "?").join(",");
     // Portal do cliente mostra apenas receitas (pagamentos), não despesas do estúdio.
-    financeiro = (await env.DB.prepare(`SELECT ${selectList("financeiro")} FROM financeiro WHERE projeto_id IN (${ph}) AND tipo='receita' ORDER BY vencimento ASC`).bind(...ids).all()).results || [];
+    financeiro = (await env.DB.prepare(`SELECT ${selectList("financeiro")} FROM financeiro WHERE projeto_id IN (${ph}) AND tipo='receita' ORDER BY vencimento ASC`).bind(...payIds).all()).results || [];
   }
   return json({ user, projetos, eventos, financeiro });
+}
+
+// Registra que o cliente abriu um arquivo/pasta (só se o arquivo for de um projeto dele).
+async function handleArquivoVisto(env, session, arquivoId) {
+  if (!arquivoId || session.role === "admin") return json({ ok: true });
+  const row = await env.DB.prepare(
+    "SELECT a.id FROM arquivos a JOIN projeto_clientes pc ON pc.projeto_id = a.projeto_id WHERE a.id = ? AND pc.client_id = ?"
+  ).bind(arquivoId, session.sub).first();
+  if (!row) return json({ ok: false }, 404);
+  await env.DB.prepare(
+    "UPDATE arquivos SET visto_em = ?, visto_count = COALESCE(visto_count,0) + 1 WHERE id = ?"
+  ).bind(Date.now(), arquivoId).run();
+  return json({ ok: true });
 }
 
 // ---------- Notificações por e-mail (Resend) ----------
@@ -440,19 +595,29 @@ function mailShell(titulo, corpo) {
     <p style="color:#8a7a7d;font-size:12px;margin-top:24px">Estúdio Gecê · Arquitetura</p></div>`;
 }
 const firstName = n => String(n || "").trim().split(" ")[0] || "";
-async function clientOfProject(env, projetoId) {
-  return env.DB.prepare("SELECT u.name, u.email FROM projetos p JOIN users u ON u.id=p.client_id WHERE p.id=? AND u.ativo=1").bind(projetoId).first();
+// Todas as contas de cliente ativas vinculadas a um projeto (many-to-many).
+async function clientsOfProject(env, projetoId) {
+  return (await env.DB.prepare(
+    "SELECT u.name, u.email FROM projeto_clientes pc JOIN users u ON u.id=pc.client_id WHERE pc.projeto_id=? AND u.ativo=1"
+  ).bind(projetoId).all()).results || [];
 }
-async function notifyProjectLinked(env, projetoId) {
-  const c = await clientOfProject(env, projetoId); if (!c) return;
+// Avisa contas específicas (por id) de que passaram a ter acesso ao projeto.
+async function notifyProjectClients(env, projetoId, clientIds) {
+  const ids = normalizeClientIds(clientIds); if (!ids.length) return;
   const p = await env.DB.prepare("SELECT nome FROM projetos WHERE id=?").bind(projetoId).first();
-  await sendMail(env, c.email, "Seu projeto no Estúdio Gecê",
-    mailShell(`Olá, ${firstName(c.name)}!`, `<p>O projeto <strong>${esc(p ? p.nome : "")}</strong> foi vinculado à sua conta. Você já pode acompanhar o andamento, arquivos e pagamentos no seu portal.</p>`));
+  const ph = ids.map(() => "?").join(",");
+  const rows = (await env.DB.prepare(`SELECT name, email FROM users WHERE id IN (${ph}) AND ativo=1`).bind(...ids).all()).results || [];
+  for (const c of rows) {
+    await sendMail(env, c.email, "Seu projeto no Estúdio Gecê",
+      mailShell(`Olá, ${firstName(c.name)}!`, `<p>O projeto <strong>${esc(p ? p.nome : "")}</strong> foi vinculado à sua conta. Você já pode acompanhar o andamento, arquivos e pagamentos no seu portal.</p>`));
+  }
 }
 async function notifyNewFile(env, projetoId, nome) {
-  const c = await clientOfProject(env, projetoId); if (!c) return;
-  await sendMail(env, c.email, "Novo arquivo disponível",
-    mailShell(`Olá, ${firstName(c.name)}!`, `<p>Um novo arquivo foi adicionado ao seu projeto: <strong>${esc(nome)}</strong>. Acesse o portal para visualizar.</p>`));
+  const cs = await clientsOfProject(env, projetoId);
+  for (const c of cs) {
+    await sendMail(env, c.email, "Novo arquivo disponível",
+      mailShell(`Olá, ${firstName(c.name)}!`, `<p>Um novo arquivo foi adicionado ao seu projeto: <strong>${esc(nome)}</strong>. Acesse o portal para visualizar.</p>`));
+  }
 }
 
 // ---------- Gestão de clientes (admin) ----------
@@ -512,9 +677,12 @@ async function handleClienteResetSenha(env, id) {
 async function lembrarParcelas(env) {
   const alvo = new Date(); alvo.setDate(alvo.getDate() + 3);
   const iso = `${alvo.getFullYear()}-${String(alvo.getMonth()+1).padStart(2,"0")}-${String(alvo.getDate()).padStart(2,"0")}`;
+  // Lembra todas as contas que veem o financeiro do projeto (ve_financeiro=1).
   const rows = (await env.DB.prepare(
     `SELECT f.descricao, f.valor, f.vencimento, u.name, u.email
-     FROM financeiro f JOIN projetos p ON p.id=f.projeto_id JOIN users u ON u.id=p.client_id
+     FROM financeiro f
+     JOIN projeto_clientes pc ON pc.projeto_id = f.projeto_id AND pc.ve_financeiro = 1
+     JOIN users u ON u.id = pc.client_id
      WHERE f.tipo='receita' AND f.status='pendente' AND f.vencimento=? AND u.ativo=1`).bind(iso).all()).results || [];
   for (const r of rows) {
     const valor = (Number(r.valor) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -537,6 +705,254 @@ async function handlePortalTrocarSenha(env, session, b) {
   return json({ ok: true });
 }
 
+// ============================================================
+// Instagram (API com Login do Instagram — sem Facebook).
+// Token de longa duração fica em config['ig_token']; renova sozinho.
+// ============================================================
+const IG_BASE = "https://graph.instagram.com";
+
+async function cfgGet(env, chave) {
+  const row = await env.DB.prepare("SELECT valor FROM config WHERE chave=?").bind(chave).first();
+  return row ? row.valor : null;
+}
+async function cfgSet(env, chave, valor) {
+  await env.DB.prepare(
+    "INSERT INTO config (chave,valor,updated_at) VALUES (?,?,?) ON CONFLICT(chave) DO UPDATE SET valor=excluded.valor, updated_at=excluded.updated_at"
+  ).bind(chave, String(valor ?? ""), Date.now()).run();
+}
+
+// ============================================================
+// Banco Inter (API Extrato) — importa o fluxo de caixa automaticamente.
+// Auth: OAuth2 client_credentials + mTLS (certificado). O certificado é o
+// binding env.INTER_CERT (Cloudflare mTLS); seu .fetch() já anexa o certificado.
+// Credenciais: secrets INTER_CLIENT_ID / INTER_CLIENT_SECRET.
+// Conta (opcional, se o app tiver +de 1 conta): secret INTER_CONTA (x-conta-corrente).
+// ============================================================
+const INTER_BASE = "https://cdpj.partners.bancointer.com.br";
+
+function interConfigured(env) {
+  return !!(env.INTER_CERT && env.INTER_CLIENT_ID && env.INTER_CLIENT_SECRET);
+}
+
+// Token OAuth cacheado em config['inter_token'] até ~1min antes de expirar.
+async function interToken(env) {
+  const cached = await cfgGet(env, "inter_token");
+  if (cached) {
+    try { const t = JSON.parse(cached); if (t.access_token && t.exp > Date.now() + 60000) return t.access_token; } catch {}
+  }
+  const body = new URLSearchParams({
+    client_id: env.INTER_CLIENT_ID,
+    client_secret: env.INTER_CLIENT_SECRET,
+    grant_type: "client_credentials",
+    scope: "extrato.read",
+  });
+  const res = await env.INTER_CERT.fetch(`${INTER_BASE}/oauth/v2/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) {
+    throw new Error(`Inter token HTTP ${res.status}: ${JSON.stringify(data).slice(0, 200)}`);
+  }
+  await cfgSet(env, "inter_token", JSON.stringify({
+    access_token: data.access_token,
+    exp: Date.now() + ((data.expires_in || 3600) * 1000),
+  }));
+  return data.access_token;
+}
+
+async function interGet(env, path) {
+  const token = await interToken(env);
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  if (env.INTER_CONTA) headers["x-conta-corrente"] = env.INTER_CONTA;
+  const res = await env.INTER_CERT.fetch(`${INTER_BASE}${path}`, { headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Inter ${path} HTTP ${res.status}: ${JSON.stringify(data).slice(0, 200)}`);
+  return data;
+}
+
+const toISODate = (d) => d.toISOString().slice(0, 10);
+
+// Saldo disponível real da conta (não é entradas−saídas do período).
+async function interSaldo(env) {
+  const s = await interGet(env, "/banking/v2/saldo");
+  return typeof s.disponivel === "number" ? s.disponivel : parseFloat(String(s.disponivel || "0").replace(",", ".")) || 0;
+}
+
+// Puxa o extrato completo dos últimos `dias` e insere no caixa (dedup por idTransacao).
+// Só cria linhas novas (INSERT OR IGNORE) — nunca sobrescreve edições manuais.
+async function syncCaixa(env, dias = 30) {
+  if (!interConfigured(env)) return { ok: false, error: "Integração com o Inter ainda não configurada." };
+  const fim = new Date();
+  const inicio = new Date(fim.getTime() - Math.max(1, dias) * 86400000);
+  let novos = 0, pagina = 0, totalPaginas = 1;
+  while (pagina < totalPaginas && pagina < 60) {
+    const q = `/banking/v2/extrato/completo?dataInicio=${toISODate(inicio)}&dataFim=${toISODate(fim)}&pagina=${pagina}`;
+    const data = await interGet(env, q);
+    const txs = data.transacoes || [];
+    totalPaginas = data.totalPaginas || 1;
+    for (const t of txs) {
+      const valor = Math.abs(parseFloat(String(t.valor ?? "0").replace(",", ".")) || 0);
+      if (!valor) continue;
+      const tipo = (t.tipoOperacao === "C" || t.tipoOperacao === "CREDITO") ? "entrada" : "saida";
+      const dataTx = t.dataTransacao || t.dataInclusao || toISODate(fim);
+      const id = t.idTransacao || `${dataTx}|${t.tipoOperacao || ""}|${valor}|${(t.titulo || "").slice(0, 24)}`;
+      const descricao = [t.titulo, t.descricao].filter(Boolean).join(" — ") || t.tipoTransacao || "Transação";
+      const r = await env.DB.prepare(
+        "INSERT OR IGNORE INTO caixa (id,data,tipo,valor,descricao,categoria,fonte,raw,created_at) VALUES (?,?,?,?,?,?,?,?,?)"
+      ).bind(id, dataTx, tipo, valor, descricao, t.tipoTransacao || null, "inter", JSON.stringify(t), Date.now()).run();
+      if (r.meta && r.meta.changes) novos += r.meta.changes;
+    }
+    pagina++;
+  }
+  await cfgSet(env, "inter_last_sync", String(Date.now()));
+  // Saldo real da conta (não derruba o sync se falhar).
+  let saldo = null;
+  try { saldo = await interSaldo(env); await cfgSet(env, "inter_saldo", JSON.stringify({ disponivel: saldo, at: Date.now() })); } catch {}
+  return { ok: true, novos, saldo };
+}
+
+async function igFetch(pathAndQuery, token) {
+  const sep = pathAndQuery.includes("?") ? "&" : "?";
+  const res = await fetch(`${IG_BASE}${pathAndQuery}${sep}access_token=${encodeURIComponent(token)}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error((data.error && data.error.message) || `Instagram HTTP ${res.status}`);
+  return data;
+}
+const igAccount = (token) =>
+  igFetch("/me?fields=id,username,account_type,media_count,followers_count,follows_count", token);
+
+// Tenta um insight de nível de conta; retorna número ou null (resiliente a mudanças da API).
+async function igInsightTotal(token, metric) {
+  try {
+    const d = await igFetch(`/me/insights?metric=${metric}&period=day&metric_type=total_value`, token);
+    const item = d.data && d.data[0];
+    if (item && item.total_value && typeof item.total_value.value === "number") return item.total_value.value;
+    if (item && item.values && item.values.length) return item.values[item.values.length - 1].value;
+  } catch { /* métrica indisponível para a conta */ }
+  return null;
+}
+
+// Insights agregados de um intervalo [since, until] (epoch em segundos).
+const IG_RANGE_MAP = { reach: "alcance", accounts_engaged: "contasEngajadas", total_interactions: "interacoes", profile_views: "visualizacoesPerfil" };
+async function igRange(token, since, until) {
+  const out = { alcance: null, contasEngajadas: null, interacoes: null, visualizacoesPerfil: null };
+  try {
+    const metric = Object.keys(IG_RANGE_MAP).join(",");
+    const d = await igFetch(`/me/insights?metric=${metric}&metric_type=total_value&period=day&since=${since}&until=${until}`, token);
+    for (const item of (d.data || [])) {
+      const key = IG_RANGE_MAP[item.name];
+      if (key && item.total_value && typeof item.total_value.value === "number") out[key] = item.total_value.value;
+    }
+  } catch { /* intervalo indisponível */ }
+  return out;
+}
+
+// Alcance/engajamento/etc por janela: hoje, ontem, últimos 7 e 30 dias (fuso America/Sao_Paulo, UTC-3).
+async function igPeriodos(token) {
+  const DAY = 86400, TZ = -3 * 3600;
+  const now = Math.floor(Date.now() / 1000);
+  const local = now + TZ;
+  const inicioHoje = (local - (local % DAY)) - TZ;
+  const wins = {
+    hoje: [inicioHoje, now],
+    ontem: [inicioHoje - DAY, inicioHoje],
+    d7: [now - 7 * DAY, now],
+    d30: [now - 30 * DAY, now],
+  };
+  const keys = Object.keys(wins);
+  const res = await Promise.all(keys.map((k) => igRange(token, wins[k][0], wins[k][1])));
+  const out = {};
+  keys.forEach((k, i) => { out[k] = res[i]; });
+  return out;
+}
+
+async function fetchInstagram(env, { withMedia = true } = {}) {
+  const token = await cfgGet(env, "ig_token");
+  if (!token) return null;
+  const acc = await igAccount(token);
+  const [reach, profileViews, accountsEngaged, interactions] = await Promise.all([
+    igInsightTotal(token, "reach"),
+    igInsightTotal(token, "profile_views"),
+    igInsightTotal(token, "accounts_engaged"),
+    igInsightTotal(token, "total_interactions"),
+  ]);
+  const metrics = {
+    username: acc.username, accountType: acc.account_type,
+    seguidores: acc.followers_count ?? null, seguindo: acc.follows_count ?? null, posts: acc.media_count ?? null,
+    alcance: reach, visualizacoesPerfil: profileViews, contasEngajadas: accountsEngaged, interacoes: interactions,
+    atualizadoEm: Date.now(),
+  };
+  if (withMedia) {
+    try {
+      const m = await igFetch("/me/media?fields=id,caption,media_type,timestamp,like_count,comments_count,permalink,thumbnail_url,media_url&limit=8", token);
+      metrics.midias = (m.data || []).map((x) => ({
+        id: x.id, tipo: x.media_type, legenda: (x.caption || "").slice(0, 140), data: x.timestamp,
+        curtidas: x.like_count || 0, comentarios: x.comments_count || 0, link: x.permalink,
+        thumb: x.thumbnail_url || x.media_url,
+      }));
+    } catch { metrics.midias = []; }
+  }
+  // snapshot diário para os gráficos de evolução
+  const hoje = new Date().toISOString().slice(0, 10);
+  await env.DB.prepare(
+    "INSERT INTO ig_snapshots (data,seguidores,alcance,visualizacoes_perfil,contas_engajadas,created_at) VALUES (?,?,?,?,?,?) ON CONFLICT(data) DO UPDATE SET seguidores=excluded.seguidores, alcance=excluded.alcance, visualizacoes_perfil=excluded.visualizacoes_perfil, contas_engajadas=excluded.contas_engajadas"
+  ).bind(hoje, metrics.seguidores, metrics.alcance, metrics.visualizacoesPerfil, metrics.contasEngajadas, Date.now()).run();
+  return metrics;
+}
+
+async function handleIgConnect(env, body) {
+  const token = (body.token || "").trim();
+  if (!token) return json({ ok: false, error: "Cole o token do Instagram." }, 400);
+  let acc;
+  try { acc = await igAccount(token); }
+  catch (e) { return json({ ok: false, error: "Token inválido ou sem permissão: " + e.message }, 400); }
+  await cfgSet(env, "ig_token", token);
+  await cfgSet(env, "ig_account", JSON.stringify({ id: acc.id, username: acc.username, accountType: acc.account_type }));
+  let metrics = null;
+  try { metrics = await fetchInstagram(env); } catch { /* segue mesmo sem métricas */ }
+  return json({ ok: true, connected: true, account: { username: acc.username, accountType: acc.account_type }, metrics });
+}
+
+async function handleIgGet(env) {
+  const token = await cfgGet(env, "ig_token");
+  if (!token) return json({ ok: true, connected: false });
+  const snaps = (await env.DB.prepare(
+    "SELECT data, seguidores, alcance, visualizacoes_perfil AS visualizacoesPerfil, contas_engajadas AS contasEngajadas FROM ig_snapshots ORDER BY data DESC LIMIT 30"
+  ).all()).results || [];
+  let metrics = null, erro = null;
+  try { metrics = await fetchInstagram(env); } catch (e) { erro = e.message; }
+  if (metrics) { try { metrics.periodos = await igPeriodos(token); } catch { /* segue sem períodos */ } }
+  return json({ ok: true, connected: true, metrics, historico: snaps.reverse(), erro });
+}
+
+async function handleIgRefresh(env) {
+  const token = await cfgGet(env, "ig_token");
+  if (!token) return json({ ok: false, error: "Instagram não conectado." }, 400);
+  try {
+    const r = await igFetch("/refresh_access_token?grant_type=ig_refresh_token", token);
+    if (r.access_token) await cfgSet(env, "ig_token", r.access_token);
+  } catch { /* segue com o token atual */ }
+  try { const metrics = await fetchInstagram(env); return json({ ok: true, metrics }); }
+  catch (e) { return json({ ok: false, error: e.message }, 500); }
+}
+
+async function handleIgDisconnect(env) {
+  await env.DB.prepare("DELETE FROM config WHERE chave IN ('ig_token','ig_account')").run();
+  return json({ ok: true });
+}
+
+async function syncInstagram(env) {
+  const token = await cfgGet(env, "ig_token");
+  if (!token) return;
+  try {
+    const r = await igFetch("/refresh_access_token?grant_type=ig_refresh_token", token);
+    if (r.access_token) await cfgSet(env, "ig_token", r.access_token);
+  } catch { /* ignora falha de refresh */ }
+  try { await fetchInstagram(env, { withMedia: false }); } catch { /* ignora falha de coleta */ }
+}
+
 async function handleApiData(request, env, url) {
   const session = await sessionFrom(request, env);
   const parts = url.pathname.split("/").filter(Boolean); // ["api","admin","projetos","<id>"]
@@ -545,6 +961,7 @@ async function handleApiData(request, env, url) {
     if (!session) return json({ ok: false, error: "Não autenticado." }, 401);
     if (parts[2] === "data") return handlePortalData(env, session);
     if (parts[2] === "senha" && request.method === "POST") return handlePortalTrocarSenha(env, session, await readBody(request));
+    if (parts[2] === "arquivo" && parts[4] === "visto" && request.method === "POST") return handleArquivoVisto(env, session, parts[3]);
     return json({ ok: false, error: "Rota inválida." }, 404);
   }
 
@@ -572,6 +989,32 @@ async function handleApiData(request, env, url) {
       if (request.method === "POST" && parts[4] === "senha") return handleClienteResetSenha(env, cid);
       return json({ ok: false, error: "Método não permitido." }, 405);
     }
+    if (parts[2] === "instagram") {
+      if (request.method === "GET") return handleIgGet(env);
+      if (request.method === "POST" && parts[3] === "connect") return handleIgConnect(env, await readBody(request));
+      if (request.method === "POST" && parts[3] === "refresh") return handleIgRefresh(env);
+      if (request.method === "DELETE") return handleIgDisconnect(env);
+      return json({ ok: false, error: "Método não permitido." }, 405);
+    }
+    // Caixa: sincronizar com o banco (Inter) sob demanda. GET = status da integração.
+    if (parts[2] === "caixa" && parts[3] === "sync") {
+      if (request.method === "GET") {
+        const last = await cfgGet(env, "inter_last_sync");
+        let saldo = null;
+        try { const s = await cfgGet(env, "inter_saldo"); if (s) saldo = JSON.parse(s); } catch {}
+        return json({ ok: true, configurado: interConfigured(env), ultimaSync: last ? Number(last) : null, saldo });
+      }
+      if (request.method === "POST") {
+        try {
+          const b = await readBody(request).catch(() => ({}));
+          const r = await syncCaixa(env, Number(b && b.dias) || 30);
+          return json(r, r.ok ? 200 : 400);
+        } catch (e) {
+          return json({ ok: false, error: String((e && e.message) || e) }, 500);
+        }
+      }
+      return json({ ok: false, error: "Método não permitido." }, 405);
+    }
     const table = parts[2], id = parts[3];
     if (!TABLES[table]) return json({ ok: false, error: "Coleção inválida." }, 404);
     if (request.method === "POST") return handleAdminCreate(env, table, await readBody(request));
@@ -582,9 +1025,75 @@ async function handleApiData(request, env, url) {
   return json({ ok: false, error: "Rota inválida." }, 404);
 }
 
+// ============================================================
+// Rate limiting (D1) e cabeçalhos de segurança
+// ============================================================
+function clientIp(request) {
+  return request.headers.get("CF-Connecting-IP") || "0.0.0.0";
+}
+// Janela fixa por chave. Falha aberta (não derruba o serviço se o D1 oscilar).
+async function rateLimit(env, chave, limite, janelaMs) {
+  if (!env.DB) return { ok: true };
+  const agora = Date.now();
+  try {
+    const row = await env.DB.prepare("SELECT contador, reset_at FROM rate_limits WHERE chave=?").bind(chave).first();
+    if (!row || row.reset_at <= agora) {
+      await env.DB.prepare(
+        "INSERT INTO rate_limits (chave,contador,reset_at) VALUES (?,1,?) ON CONFLICT(chave) DO UPDATE SET contador=1, reset_at=excluded.reset_at"
+      ).bind(chave, agora + janelaMs).run();
+      return { ok: true };
+    }
+    if (row.contador >= limite) {
+      return { ok: false, retryAfter: Math.max(1, Math.ceil((row.reset_at - agora) / 1000)) };
+    }
+    await env.DB.prepare("UPDATE rate_limits SET contador=contador+1 WHERE chave=?").bind(chave).run();
+    return { ok: true };
+  } catch {
+    return { ok: true };
+  }
+}
+function tooMany(retryAfter) {
+  return json({ ok: false, error: "Muitas tentativas. Aguarde um momento e tente novamente." },
+    429, { "Retry-After": String(retryAfter || 60) });
+}
+
+const CSP = "base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self' https://accounts.google.com";
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "SAMEORIGIN",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+  "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+  "Content-Security-Policy": CSP,
+};
+function withSecurityHeaders(resp) {
+  const h = new Headers(resp.headers);
+  for (const [k, v] of Object.entries(SECURITY_HEADERS)) h.set(k, v);
+  return new Response(resp.body, { status: resp.status, statusText: resp.statusText, headers: h });
+}
+
 export default {
   async fetch(request, env) {
+    return withSecurityHeaders(await route(request, env));
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(lembrarParcelas(env));
+    ctx.waitUntil(syncInstagram(env));
+    ctx.waitUntil(syncCaixa(env, 15).catch(() => {}));  // extrato Inter (últimos 15 dias, dedup)
+    if (env.DB) ctx.waitUntil(env.DB.prepare("DELETE FROM rate_limits WHERE reset_at < ?").bind(Date.now()).run().catch(() => {}));
+  },
+};
+
+async function route(request, env) {
     const url = new URL(request.url);
+
+    // Canonicaliza o host: www -> apex. Mantém a sessão no MESMO host (o cookie é host-only),
+    // evitando o "esqueceu a sessão" ao trocar entre www e sem-www. 308 preserva método/corpo.
+    if (url.hostname === "www.estudiogece.com.br") {
+      url.hostname = "estudiogece.com.br";
+      return Response.redirect(url.toString(), 308);
+    }
+
     const path = url.pathname;
 
     // --- API ---
@@ -618,11 +1127,7 @@ export default {
     }
 
     return env.ASSETS.fetch(request);
-  },
-  async scheduled(event, env, ctx) {
-    ctx.waitUntil(lembrarParcelas(env));
-  },
-};
+}
 
 function redirectTo(url, to, next) {
   const dest = new URL(to, url.origin);

@@ -1,3 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /admin/
+Disallow: /portal/
+Disallow: /api/
+
+Sitemap: https://estudiogece.com.br/sitemap.xml

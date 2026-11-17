@@ -7,6 +7,7 @@ wrangler.jsonc
 README.md
 NOTES.md
 schema.sql
+migrations/
 .wrangler/
 .claude/
 functions/

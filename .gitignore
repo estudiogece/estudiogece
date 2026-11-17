@@ -7,3 +7,6 @@ NOTES.md
 
 # wrangler local state
 .wrangler/
+
+# estado local do Claude Code
+.claude/

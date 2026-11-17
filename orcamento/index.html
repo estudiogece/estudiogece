@@ -74,12 +74,43 @@
               </div>
             </div>
             <div class="field">
-              <label>CPF ou CNPJ</label>
-              <input type="text" name="documento" />
+              <label>Estado (UF) <span class="required">*</span></label>
+              <select name="uf" required>
+                <option value="">Selecione o estado…</option>
+                <option value="AC">Acre</option>
+                <option value="AL">Alagoas</option>
+                <option value="AP">Amapá</option>
+                <option value="AM">Amazonas</option>
+                <option value="BA">Bahia</option>
+                <option value="CE">Ceará</option>
+                <option value="DF">Distrito Federal</option>
+                <option value="ES">Espírito Santo</option>
+                <option value="GO">Goiás</option>
+                <option value="MA">Maranhão</option>
+                <option value="MT">Mato Grosso</option>
+                <option value="MS">Mato Grosso do Sul</option>
+                <option value="MG">Minas Gerais</option>
+                <option value="PA">Pará</option>
+                <option value="PB">Paraíba</option>
+                <option value="PR">Paraná</option>
+                <option value="PE">Pernambuco</option>
+                <option value="PI">Piauí</option>
+                <option value="RJ">Rio de Janeiro</option>
+                <option value="RN">Rio Grande do Norte</option>
+                <option value="RS">Rio Grande do Sul</option>
+                <option value="RO">Rondônia</option>
+                <option value="RR">Roraima</option>
+                <option value="SC">Santa Catarina</option>
+                <option value="SP">São Paulo</option>
+                <option value="SE">Sergipe</option>
+                <option value="TO">Tocantins</option>
+              </select>
             </div>
             <div class="field">
-              <label>Cidade / UF <span class="required">*</span></label>
-              <input type="text" name="cidade_uf" placeholder="Ex: Aracaju/SE" required />
+              <label>Cidade <span class="required">*</span></label>
+              <select name="cidade" required disabled>
+                <option value="">Selecione o estado primeiro</option>
+              </select>
             </div>
             <div class="field">
               <label>Como conheceu o Estúdio Gecê?</label>
@@ -452,6 +483,53 @@
       });
       updatePerfil();
 
+      // --- Cidade dependente da UF (lista oficial do IBGE) ---
+      var ufSel = form.querySelector('select[name="uf"]');
+      var cidadeSel = form.querySelector('select[name="cidade"]');
+      function setCidadePlaceholder(txt, disabled) {
+        cidadeSel.innerHTML = '<option value="">' + txt + "</option>";
+        cidadeSel.disabled = disabled;
+      }
+      function carregarCidades(uf) {
+        if (!uf) { setCidadePlaceholder("Selecione o estado primeiro", true); return; }
+        setCidadePlaceholder("Carregando cidades…", true);
+        fetch("https://servicodados.ibge.gov.br/api/v1/localidades/estados/" + uf + "/municipios?orderBy=nome")
+          .then(function (r) { return r.json(); })
+          .then(function (lista) {
+            if (!Array.isArray(lista) || !lista.length) throw new Error("vazio");
+            var html = '<option value="">Selecione a cidade…</option>';
+            lista.forEach(function (m) { html += '<option>' + m.nome + "</option>"; });
+            cidadeSel.innerHTML = html;
+            cidadeSel.disabled = false;
+          })
+          .catch(function () {
+            // Fallback: se o IBGE não responder, permite digitar a cidade.
+            var inp = document.createElement("input");
+            inp.type = "text"; inp.name = "cidade"; inp.required = true;
+            inp.placeholder = "Digite a cidade";
+            cidadeSel.parentNode.replaceChild(inp, cidadeSel);
+            cidadeSel = inp;
+          });
+      }
+      ufSel.addEventListener("change", function () { carregarCidades(ufSel.value); });
+
+      // Máscara automática de telefone (99) 99999-9999 ao digitar
+      var telInp = form.querySelector('input[name="telefone"]');
+      if (telInp) telInp.addEventListener("input", function () {
+        var d = this.value.replace(/\D/g, "").slice(0, 11);
+        var out = "";
+        if (d.length <= 2) out = d ? "(" + d : "";
+        else if (d.length <= 6) out = "(" + d.slice(0, 2) + ") " + d.slice(2);
+        else if (d.length <= 10) out = "(" + d.slice(0, 2) + ") " + d.slice(2, 6) + "-" + d.slice(6);
+        else out = "(" + d.slice(0, 2) + ") " + d.slice(2, 7) + "-" + d.slice(7);
+        this.value = out;
+      });
+      form.addEventListener("reset", function () {
+        setTimeout(function () {
+          if (cidadeSel.tagName === "SELECT") setCidadePlaceholder("Selecione o estado primeiro", true);
+        }, 0);
+      });
+
       // --- Coleta todos os campos (checkbox vira lista) ---
       function serialize() {
         var data = {};
@@ -470,8 +548,8 @@
       }
 
       function validate(d) {
-        if (!d.nome || !d.email || !d.telefone || !d.cidade_uf) {
-          setStatus("Preencha nome, e-mail, telefone e cidade/UF.", "error");
+        if (!d.nome || !d.email || !d.telefone || !d.uf || !d.cidade) {
+          setStatus("Preencha nome, e-mail, telefone, estado e cidade.", "error");
           return false;
         }
         if (!d.perfil) {

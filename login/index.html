@@ -62,6 +62,17 @@
   const msg = document.getElementById('msg');
   const btn = document.getElementById('btn');
 
+  // Se já está logado, não mostra o formulário de novo — manda direto pra área certa.
+  fetch('/api/me', { headers: { accept: 'application/json' } })
+    .then(r => r.ok ? r.json() : null)
+    .then(d => {
+      if (!d || !d.ok || !d.user) return;
+      const home = d.user.role === 'admin' ? '/admin/' : '/portal/';
+      const dest = (next && next !== '/admin/' && next.startsWith('/')) ? next : home;
+      location.replace(dest);
+    })
+    .catch(() => {});
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     msg.classList.remove('show');

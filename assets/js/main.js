@@ -39,3 +39,46 @@
   // trava final: garante que nada fique escondido
   setTimeout(revealAll, 2000);
 })();
+
+/* Projetos — rolagem lateral fluida: roda do mouse na horizontal + arrastar */
+(function () {
+  "use strict";
+  var list = document.querySelector(".projects-list");
+  if (!list) return;
+
+  // roda vertical do mouse -> rolagem horizontal
+  list.addEventListener("wheel", function (e) {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      list.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  // arrastar (pointer) para rolar
+  var down = false, startX = 0, startLeft = 0, moved = false;
+  list.addEventListener("pointerdown", function (e) {
+    if (e.pointerType === "touch") return; // no toque, a rolagem nativa dá conta
+    if (e.button !== undefined && e.button !== 0) return;
+    down = true; moved = false; startX = e.clientX; startLeft = list.scrollLeft;
+  });
+  window.addEventListener("pointermove", function (e) {
+    if (!down) return;
+    var dx = e.clientX - startX;
+    if (!moved) {
+      if (Math.abs(dx) < 6) return; // ainda pode ser um clique parado
+      moved = true;
+      list.classList.add("is-dragging");
+    }
+    list.scrollLeft = startLeft - dx;
+  });
+  function endDrag() {
+    down = false; list.classList.remove("is-dragging");
+  }
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+  // evita que o arrasto vire clique de navegação no card
+  list.addEventListener("click", function (e) {
+    if (moved) { e.preventDefault(); e.stopPropagation(); }
+    moved = false;
+  }, true);
+})();

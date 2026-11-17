@@ -21,6 +21,16 @@
   :root { --bordeaux:#561624; --bordeaux-light:#7a2438; --cream:#FAF7F4; --ink:#211013; --muted:#8a7a7d; --line:#e8e0e1; --ok:#3f6b4f; --warn:#b3762c; --blue:#3d6b8a; --danger:#a13b3b; --radius:12px; }
   * { box-sizing:border-box; margin:0; padding:0; }
   body { font-family:'DM Sans',sans-serif; background:var(--cream); color:var(--ink); min-height:100vh; }
+  /* Splash de abertura (PWA) */
+  #splash { position:fixed; inset:0; z-index:9999; display:flex; align-items:center; justify-content:center; background-color:#561624; animation:splashBg .85s .2s ease forwards; }
+  #splash.hide { opacity:0; transition:opacity .55s ease; pointer-events:none; }
+  @keyframes splashBg { to { background-color:#FAF7F4; } }
+  .splash-logo { position:relative; width:min(74vw,430px); overflow:hidden; opacity:0; transform:translateY(12px) scale(.94); animation:splashLogo 1s .3s cubic-bezier(.2,.7,.2,1) forwards; }
+  .splash-logo svg { display:block; width:100%; height:auto; }
+  .splash-shimmer { position:absolute; top:0; bottom:0; left:-45%; width:45%; background:linear-gradient(100deg,transparent,rgba(255,255,255,.65),transparent); transform:skewX(-14deg); opacity:0; pointer-events:none; animation:splashShine 1.15s 1.05s ease forwards; }
+  @keyframes splashLogo { to { opacity:1; transform:none; } }
+  @keyframes splashShine { 0% { left:-45%; opacity:0; } 18% { opacity:.9; } 100% { left:135%; opacity:0; } }
+  @media (prefers-reduced-motion: reduce) { #splash { animation:none; background-color:#FAF7F4; } .splash-logo { animation:none; opacity:1; transform:none; } .splash-shimmer { display:none; } }
   .topbar { background:var(--bordeaux); color:#fff; }
   .topbar-inner { max-width:1200px; margin:0 auto; padding:18px clamp(20px,3vw,40px); display:flex; align-items:center; justify-content:space-between; }
   .brand { display:flex; align-items:center; gap:12px; }
@@ -58,7 +68,7 @@
   .empty strong { display:block; color:var(--ink); font-size:16px; font-weight:600; margin-bottom:6px; }
   .loading { text-align:center; color:var(--muted); padding:60px; font-size:14px; }
   /* Stepper de etapas */
-  .stepper { display:flex; margin-top:16px; overflow-x:auto; padding-bottom:4px; }
+  .stepper { display:flex; margin-top:16px; overflow-x:auto; padding:10px 4px 12px; }
   .step { flex:1 1 0; min-width:72px; display:flex; flex-direction:column; align-items:center; gap:8px; position:relative; }
   .step .dot { width:14px; height:14px; border-radius:50%; background:#fff; border:2px solid var(--line); position:relative; z-index:1; }
   .step .lbl { font-size:10.5px; color:var(--muted); text-align:center; line-height:1.2; padding:0 2px; }
@@ -66,7 +76,21 @@
   .step:not(:last-child)::after { content:''; position:absolute; top:6px; left:50%; width:100%; height:2px; background:var(--line); z-index:0; }
   .step.done .dot, .step.current .dot { background:var(--bordeaux); border-color:var(--bordeaux); }
   .step.done:not(:last-child)::after { background:var(--bordeaux); }
-  .step.current .dot { box-shadow:0 0 0 4px rgba(86,22,36,.15); }
+  .step.current .dot { box-shadow:0 0 0 3px rgba(86,22,36,.18); animation:stepPulse 1.8s ease-out infinite; }
+  @keyframes stepPulse { 0%{box-shadow:0 0 0 0 rgba(86,22,36,.4)} 70%{box-shadow:0 0 0 7px rgba(86,22,36,0)} 100%{box-shadow:0 0 0 0 rgba(86,22,36,0)} }
+  @media (prefers-reduced-motion:reduce){ .step.current .dot{ animation:none; box-shadow:0 0 0 3px rgba(86,22,36,.18) } }
+  /* Card de visitas técnicas */
+  .vt-card { margin-top:16px; border:1px solid var(--line); border-radius:12px; padding:14px 16px; background:#fbf8f6; }
+  .vt-card-head { display:flex; align-items:baseline; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+  .vt-card-title { font-weight:700; font-size:14px; color:var(--bordeaux); }
+  .vt-card-saldo { font-size:13px; color:var(--muted); }
+  .vt-card-saldo strong { color:var(--bordeaux); font-size:15px; }
+  .vt-card-bar { height:9px; background:#eadfe1; border-radius:6px; overflow:hidden; }
+  .vt-card-bar > div { height:100%; background:var(--bordeaux); border-radius:6px; transition:width .4s ease; }
+  .vt-card-list { margin-top:12px; display:flex; flex-direction:column; gap:7px; }
+  .vt-card-item { display:flex; align-items:center; gap:8px; font-size:13px; color:var(--ink); }
+  .vt-card-dot { width:7px; height:7px; border-radius:50%; background:var(--bordeaux); flex-shrink:0; }
+  .vt-card-none { margin-top:10px; font-size:12.5px; color:var(--muted); }
   .step.current .lbl { color:var(--bordeaux); font-weight:700; }
   /* Resumo de parcelas */
   .pay-sum { display:flex; flex-wrap:wrap; gap:10px 24px; background:#fff; border:1px solid var(--line); border-radius:var(--radius); padding:14px 18px; font-size:13.5px; color:var(--muted); margin-bottom:12px; }
@@ -92,6 +116,37 @@
 </style>
 </head>
 <body>
+
+  <!-- Splash de abertura do PWA: fundo bordô clareia revelando a marca -->
+  <div id="splash" aria-hidden="true">
+    <div class="splash-logo">
+      <svg id="gcSplashLogo" xmlns="http://www.w3.org/2000/svg" viewBox="195 375 700 320">
+        <defs><style>#gcSplashLogo .cls-2{fill:#611120}#gcSplashLogo .cls-1{fill:#0b0e14}</style></defs>
+        <g>
+          <g>
+            <path class="cls-2" d="M520.97,477.95c-6.4-12.03-15.45-21.68-27.15-28.97-11.7-7.28-25.71-10.92-42.04-10.92s-30.68,3.7-43.04,11.09c-12.36,7.4-22.02,17.66-28.97,30.79-6.95,13.13-10.43,28.53-10.43,46.18s3.48,32.33,10.43,45.35c6.95,13.02,16.6,23.17,28.97,30.46,12.36,7.28,26.48,10.92,42.37,10.92,13.02,0,24.55-2.32,34.59-6.95,10.04-4.63,18.48-10.98,25.33-19.04,6.84-8.05,11.7-17.16,14.57-27.31h-33.1c-3.31,7.95-8.39,14.24-15.23,18.87-6.84,4.63-15.56,6.95-26.15,6.95-8.83,0-17-2.15-24.5-6.46-7.5-4.3-13.52-10.7-18.04-19.2-3.91-7.33-6.11-16.11-6.65-26.32h127.98c.22-3.09.38-5.9.5-8.44.11-2.54.17-4.91.17-7.12,0-14.57-3.2-27.86-9.6-39.89ZM402.31,509.89c.9-7.86,2.97-14.66,6.27-20.36,4.52-7.83,10.54-13.79,18.04-17.88,7.5-4.08,15.78-6.12,24.83-6.12,12.8,0,23.5,3.92,32.11,11.75,8.61,7.84,13.24,18.71,13.9,32.61h-95.15Z"/>
+            <path class="cls-2" d="M623.26,612.85c-16.11,0-30.46-3.7-43.04-11.09-12.58-7.39-22.46-17.6-29.63-30.62-7.17-13.02-10.76-28.14-10.76-45.35s3.58-32.72,10.76-45.85c7.17-13.13,17.05-23.39,29.63-30.79,12.58-7.39,26.92-11.09,43.04-11.09,20.3,0,37.29,5.3,50.98,15.89,13.68,10.59,22.4,24.94,26.15,43.04h-34.43c-2.21-9.71-7.23-17.21-15.06-22.51-7.84-5.3-17.16-7.95-27.97-7.95-8.83,0-17,2.27-24.5,6.79-7.5,4.53-13.52,11.15-18.04,19.86-4.53,8.72-6.79,19.48-6.79,32.28,0,9.49,1.32,17.93,3.97,25.33,2.65,7.4,6.23,13.63,10.76,18.71,4.52,5.08,9.77,8.89,15.72,11.42,5.96,2.54,12.25,3.81,18.87,3.81,7.28,0,13.85-1.16,19.7-3.48,5.85-2.32,10.81-5.79,14.9-10.43,4.08-4.63,6.9-10.15,8.44-16.55h34.43c-3.75,17.66-12.47,31.84-26.15,42.54-13.69,10.71-30.68,16.06-50.98,16.06Z"/>
+            <path class="cls-2" d="M863.27,477.95c-6.4-12.03-15.45-21.68-27.15-28.97-11.7-7.28-25.71-10.92-42.04-10.92s-30.68,3.7-43.04,11.09c-12.36,7.4-22.01,17.66-28.97,30.79-6.95,13.13-10.43,28.53-10.43,46.18s3.48,32.33,10.43,45.35c6.95,13.02,16.6,23.17,28.97,30.46,12.36,7.28,26.48,10.92,42.38,10.92,13.02,0,24.55-2.32,34.59-6.95,10.04-4.63,18.48-10.98,25.33-19.04,6.84-8.05,11.7-17.16,14.57-27.31h-33.11c-3.31,7.95-8.39,14.24-15.23,18.87-6.84,4.63-15.56,6.95-26.15,6.95-8.83,0-17-2.15-24.5-6.46-7.51-4.3-13.52-10.7-18.04-19.2-3.91-7.33-6.12-16.11-6.65-26.32h127.98c.22-3.09.38-5.9.5-8.44.11-2.54.17-4.91.17-7.12,0-14.57-3.2-27.86-9.6-39.89ZM744.61,509.89c.9-7.86,2.97-14.66,6.27-20.36,4.52-7.83,10.54-13.79,18.04-17.88,7.5-4.08,15.78-6.12,24.83-6.12,12.8,0,23.5,3.92,32.11,11.75,8.61,7.84,13.24,18.71,13.9,32.61h-95.16Z"/>
+            <path class="cls-2" d="M282.61,438.06c-17.19,0-25.82,2.71-35.75,8.11-9.93,5.41-17.49,12.58-22.68,21.52-5.19,8.94-7.78,19.04-7.78,30.29s2.59,21.08,7.78,30.12c3.04,5.3,6.89,9.94,11.52,13.95l-28.56,29.42v7.61c2.87,2.87,6.34,5.63,10.43,8.28,1.25.81,7.75,3.53,15.19,6.32-3.97,3.69-7.31,7.84-10,12.47-3.08,5.31-5.24,11.02-6.49,17.14h30.9c1.64-4.61,4.26-8.45,7.87-11.52,6.62-5.63,15.34-8.44,26.15-8.44s19.42,2.81,25.82,8.44c6.4,5.63,9.6,13.85,9.6,24.66s-3.2,19.04-9.6,24.66c-6.4,5.63-15.01,8.44-25.82,8.44s-19.53-2.81-26.15-8.44c-3.69-3.14-6.36-7.09-7.99-11.85h-30.81c1.25,6.13,3.41,11.9,6.52,17.31,5.18,9.05,12.69,16.22,22.51,21.52,9.82,5.3,21.79,7.95,35.92,7.95s25.77-2.65,35.59-7.95c9.82-5.3,17.32-12.47,22.51-21.52,5.18-9.05,7.78-19.09,7.78-30.12s-2.6-21.35-7.78-30.29c-5.19-8.94-12.69-16.11-22.51-21.52-9.82-5.41-21.68-8.11-35.59-8.11-.36,0-.78,0-1.22.01-.9.02-2.02.02-3.21.02-6.46-.03-12.91-.69-19.21-2.13-1.36-.31-2.61-.63-3.73-.97-3.75-1.1-6.73-2.37-8.94-3.81-.51-.33-1.04-.67-1.56-1.01l15.31-14.19c7.15,2.07,15.15,3.11,23.99,3.11,13.9,0,25.77-2.65,35.59-7.95,9.82-5.3,17.32-12.47,22.51-21.52,5.18-9.05,7.55-19.09,7.78-30.12.41-20.05-12.34-35.75-12.34-35.75-.23-.39.24.39,0,0l43.07-.2c6.86-9.72,17.96-17.71,28.17-23.82l-124.78-.15ZM246.53,497.98c0-10.81,3.31-19.04,9.93-24.66,6.62-5.63,15.34-8.44,26.15-8.44s19.42,2.81,25.82,8.44c6.4,5.63,9.6,13.85,9.6,24.66s-3.2,19.04-9.6,24.66c-6.4,5.63-15.01,8.44-25.82,8.44s-19.53-2.81-26.15-8.44c-6.62-5.63-9.93-13.85-9.93-24.66Z"/>
+          </g>
+          <polygon class="cls-2" points="747.88 441.14 747.88 416.31 794.22 393.24 840.9 416.31 840.9 441.14 794.22 425.76 747.88 441.14"/>
+        </g>
+        <g>
+          <path class="cls-1" d="M232.95,427.29c-2.71,0-5.12-.64-7.25-1.91-2.13-1.28-3.79-3.06-4.99-5.37-1.2-2.3-1.8-4.98-1.8-8.03s.59-5.78,1.77-8.06c1.18-2.28,2.84-4.06,4.99-5.34,2.15-1.28,4.61-1.91,7.4-1.91s5.3.64,7.31,1.91c2.01,1.28,3.55,2.95,4.61,5.02,1.06,2.07,1.59,4.34,1.59,6.82v1.22c0,.43-.02.91-.06,1.45h-23.95v-3.77h19.2c-.12-2.67-1-4.76-2.64-6.26-1.64-1.51-3.7-2.26-6.18-2.26-1.62,0-3.15.38-4.58,1.13-1.43.75-2.57,1.86-3.42,3.31-.85,1.45-1.28,3.26-1.28,5.42v1.62c0,2.4.44,4.41,1.31,6.03s2.01,2.84,3.42,3.65c1.41.81,2.93,1.22,4.55,1.22,2.05,0,3.74-.45,5.07-1.36,1.33-.91,2.31-2.16,2.93-3.74h4.81c-.5,1.78-1.33,3.35-2.49,4.73-1.16,1.37-2.6,2.46-4.32,3.28-1.72.81-3.72,1.22-6,1.22Z"/>
+          <path class="cls-1" d="M261.08,427.29c-2.4,0-4.5-.41-6.32-1.22-1.82-.81-3.26-1.94-4.32-3.39-1.06-1.45-1.71-3.16-1.94-5.13h4.99c.19,1.01.6,1.93,1.22,2.78.62.85,1.46,1.54,2.52,2.06,1.06.52,2.37.78,3.92.78,1.35,0,2.47-.2,3.36-.61.89-.41,1.56-.96,2-1.65.44-.7.67-1.45.67-2.26,0-1.2-.28-2.11-.84-2.73-.56-.62-1.38-1.11-2.46-1.48-1.08-.37-2.4-.69-3.94-.96-1.28-.23-2.53-.54-3.77-.93-1.24-.39-2.34-.9-3.31-1.54-.97-.64-1.73-1.42-2.29-2.35-.56-.93-.84-2.07-.84-3.42,0-1.66.44-3.14,1.31-4.44.87-1.29,2.1-2.31,3.68-3.04,1.58-.73,3.44-1.1,5.57-1.1,3.13,0,5.66.75,7.6,2.26,1.93,1.51,3.07,3.69,3.42,6.55h-4.81c-.19-1.47-.82-2.62-1.88-3.45-1.06-.83-2.52-1.25-4.38-1.25s-3.2.37-4.15,1.1c-.95.74-1.42,1.7-1.42,2.9,0,.77.26,1.46.78,2.06.52.6,1.31,1.11,2.35,1.54,1.04.43,2.3.77,3.77,1.04,1.93.35,3.69.81,5.28,1.39,1.58.58,2.87,1.44,3.86,2.58.99,1.14,1.48,2.75,1.48,4.84,0,1.82-.46,3.4-1.36,4.76-.91,1.35-2.19,2.41-3.86,3.16-1.66.75-3.62,1.13-5.86,1.13Z"/>
+          <path class="cls-1" d="M286.37,426.6c-1.74,0-3.25-.27-4.52-.81-1.28-.54-2.25-1.46-2.93-2.76-.68-1.29-1.02-3.04-1.02-5.25v-16.3h-5.1v-4.12h5.1l.64-7.08h4.23v7.08h8.47v4.12h-8.47v16.3c0,1.82.37,3.04,1.1,3.68.73.64,2.03.96,3.89.96h3.13v4.18h-4.52Z"/>
+          <path class="cls-1" d="M305.22,427.29c-2.24,0-4.21-.45-5.89-1.33-1.68-.89-2.98-2.26-3.89-4.12-.91-1.86-1.36-4.18-1.36-6.96v-17.52h4.87v16.99c0,2.9.64,5.08,1.91,6.55s3.07,2.2,5.39,2.2c1.62,0,3.09-.4,4.41-1.19,1.31-.79,2.35-1.93,3.1-3.42.75-1.49,1.13-3.33,1.13-5.54v-15.6h4.87v29.23h-4.41l-.29-5.1c-.89,1.82-2.2,3.24-3.94,4.26-1.74,1.02-3.71,1.54-5.92,1.54ZM301.1,394.87l-.52-3.48,11.66-7.42.7,4.18-11.83,6.73Z"/>
+          <path class="cls-1" d="M337.76,427.29c-2.82,0-5.31-.67-7.45-2s-3.8-3.16-4.96-5.48c-1.16-2.32-1.74-4.95-1.74-7.89s.58-5.56,1.74-7.86c1.16-2.3,2.81-4.11,4.96-5.42s4.65-1.97,7.51-1.97c2.36,0,4.44.48,6.23,1.45,1.8.97,3.2,2.32,4.21,4.06v-17.34h4.87v41.76h-4.41l-.46-4.81c-.62.97-1.41,1.87-2.38,2.7-.97.83-2.12,1.51-3.45,2.03-1.33.52-2.89.78-4.67.78ZM338.28,423.06c1.93,0,3.63-.46,5.1-1.39,1.47-.93,2.62-2.21,3.45-3.86.83-1.64,1.25-3.59,1.25-5.83s-.42-4.14-1.25-5.8c-.83-1.66-1.98-2.96-3.45-3.89-1.47-.93-3.17-1.39-5.1-1.39s-3.53.46-5.02,1.39c-1.49.93-2.64,2.22-3.45,3.89-.81,1.66-1.22,3.6-1.22,5.8s.41,4.19,1.22,5.83c.81,1.64,1.96,2.93,3.45,3.86,1.49.93,3.16,1.39,5.02,1.39Z"/>
+          <path class="cls-1" d="M361.07,391.16c-.97,0-1.77-.32-2.41-.96-.64-.64-.96-1.44-.96-2.41s.32-1.75.96-2.35c.64-.6,1.44-.9,2.41-.9s1.72.3,2.38.9c.66.6.99,1.38.99,2.35s-.33,1.77-.99,2.41c-.66.64-1.45.96-2.38.96ZM358.64,426.6v-29.23h4.87v29.23h-4.87Z"/>
+          <path class="cls-1" d="M382.13,427.29c-2.71,0-5.14-.63-7.31-1.89-2.17-1.26-3.87-3.03-5.1-5.33-1.24-2.3-1.86-4.98-1.86-8.03s.63-5.85,1.89-8.15c1.26-2.3,2.98-4.08,5.16-5.34,2.18-1.26,4.63-1.88,7.34-1.88s5.25.63,7.4,1.88c2.15,1.26,3.85,3.04,5.1,5.34,1.26,2.3,1.88,5,1.88,8.09s-.64,5.79-1.91,8.09c-1.28,2.3-3,4.08-5.16,5.33-2.17,1.26-4.64,1.89-7.42,1.89ZM382.19,423.12c1.66,0,3.21-.42,4.64-1.25,1.43-.83,2.59-2.08,3.48-3.74.89-1.66,1.33-3.71,1.33-6.15s-.44-4.53-1.31-6.18c-.87-1.64-2.01-2.88-3.42-3.71-1.41-.83-2.97-1.25-4.67-1.25s-3.16.42-4.61,1.25c-1.45.83-2.61,2.07-3.48,3.71-.87,1.64-1.3,3.7-1.3,6.18s.43,4.49,1.3,6.15c.87,1.66,2.01,2.91,3.42,3.74,1.41.83,2.95,1.25,4.61,1.25Z"/>
+          <path class="cls-1" d="M402.19,426.89c-.97,0-1.77-.32-2.41-.96-.64-.64-.96-1.42-.96-2.35s.32-1.71.96-2.35c.64-.64,1.44-.96,2.41-.96s1.76.32,2.38.96c.62.64.93,1.42.93,2.35s-.31,1.71-.93,2.35c-.62.64-1.41.96-2.38.96Z"/>
+        </g>
+      </svg>
+      <span class="splash-shimmer"></span>
+    </div>
+  </div>
+  <script>window.__splashStart=Date.now();</script>
+
   <div class="topbar">
     <div class="topbar-inner">
       <div class="brand">
@@ -99,6 +154,7 @@
         <div class="txt">ESTÚDIO GECÊ<span>Portal do cliente</span></div>
       </div>
       <div style="display:flex;gap:8px">
+        <a class="logout" href="/" style="text-decoration:none;display:inline-flex;align-items:center">← Site</a>
         <button class="logout" id="trocarSenha">Trocar senha</button>
         <button class="logout" id="logout">Sair</button>
       </div>
@@ -112,11 +168,19 @@
   const money = v => BRL.format(Number(v) || 0);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const linkHost = u => { try { return new URL(u).hostname.replace(/^www\./,''); } catch { return u; } };
+
+  // Registra no admin que o cliente abriu o arquivo/pasta do Drive (não bloqueia a abertura do link).
+  document.addEventListener('click', e => {
+    const a = e.target.closest('a[data-arquivo]');
+    if (!a) return;
+    try { fetch(`/api/portal/arquivo/${encodeURIComponent(a.dataset.arquivo)}/visto`, { method: 'POST', keepalive: true }); } catch {}
+  });
   const today = () => { const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
   const fmtDate = iso => iso ? new Date(iso+'T00:00:00').toLocaleDateString('pt-BR',{day:'2-digit',month:'short',year:'numeric'}) : '—';
+  const hrange = (h, hf) => h ? (hf ? h + '–' + hf : h) : '';
   const TIP = { residencial:'Residencial', comercial:'Comercial', comercial_especial:'Comercial especial', interiores:'Interiores', paisagistico:'Paisagístico', urbanistico:'Urbanístico', regularizacao:'Regularização', reforma:'Reforma', retrofit:'Retrofit', institucional:'Institucional', consultoria:'Consultoria' };
   const PST = { proposta:'Proposta', andamento:'Em andamento', pausado:'Pausado', concluido:'Concluído' };
-  const EVT = { reuniao:'Reunião', visita:'Visita técnica', entrega:'Entrega', obra:'Obra', outro:'Compromisso' };
+  const EVT = { reuniao:'Reunião', visita:'Visita técnica', entrega:'Entrega', obra:'Obra', pessoal:'Pessoal', outro:'Compromisso' };
   const effFin = f => (f.status==='pendente' && f.vencimento && f.vencimento < today()) ? 'atrasado' : f.status;
   const FST = { pendente:'A pagar', pago:'Pago', atrasado:'Vencido' };
   const FASE = { levantamento:'Levantamento cadastral', estudo:'Estudo preliminar', anteprojeto:'Anteprojeto', basico:'Projeto básico', legal:'Projeto legal', executivo:'Projeto executivo', obra:'Acompanhamento / obra', entregue:'Entrega final' };
@@ -183,6 +247,13 @@
     document.getElementById('atual').focus();
   };
 
+  function hideSplash() {
+    const el = document.getElementById('splash');
+    if (!el || el.classList.contains('hide')) return;
+    const MIN = 1800; // garante que o efeito de abertura seja visto por inteiro
+    const wait = Math.max(0, MIN - (Date.now() - (window.__splashStart || Date.now())));
+    setTimeout(() => { el.classList.add('hide'); setTimeout(() => el.remove(), 600); }, wait);
+  }
   (async () => {
     let d;
     try {
@@ -191,6 +262,7 @@
       d = await res.json();
     } catch {
       document.getElementById('app').innerHTML = '<div class="empty"><strong>Erro ao carregar.</strong>Tente recarregar a página.</div>';
+      hideSplash();
       return;
     }
 
@@ -211,13 +283,28 @@
               <div class="proj-title">${esc(p.nome)}</div>
               <div class="proj-meta">${TIP[p.tipologia]||''}${p.local?(' · '+esc(p.local)):''}</div>
             </div>
-            <span class="badge ${p.status||'proposta'}">${PST[p.status]||'—'}</span>
+            <div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px">
+              <span class="badge ${p.status||'proposta'}">${PST[p.status]||'—'}</span>
+              ${p.quitado?`<span class="badge concluido">✓ Quitado</span>`:''}
+            </div>
           </div>
           <div class="proj-body">
             <div class="kv"><div class="k">Etapa atual</div><div class="v">${FASE[p.fase]||FASE[parseEtapas(p.etapas)[0]]||'—'}</div></div>
             <div class="kv"><div class="k">Início</div><div class="v">${p.created_at?new Date(p.created_at).toLocaleDateString('pt-BR'):'—'}</div></div>
+            ${p.valor?`<div class="kv"><div class="k">Valor do projeto</div><div class="v">${money(p.valor)}</div></div>`:''}
           </div>
           ${stepper(p.fase, p.etapas)}
+          ${(Number(p.visitasTotal)>0)?(()=>{
+            const total=Number(p.visitasTotal)||0;
+            const vis=(p.visitas||[]).slice().sort((a,b)=>(a.data||'').localeCompare(b.data||''));
+            const feitas=vis.length, rest=Math.max(0,total-feitas);
+            const pct=total>0?Math.min(100,Math.round(feitas/total*100)):0;
+            return `<div class="vt-card">
+              <div class="vt-card-head"><span class="vt-card-title">Visitas técnicas</span><span class="vt-card-saldo"><strong>${feitas}</strong> de ${total} realizadas${rest?` · ${rest} restante${rest===1?'':'s'}`:' · concluídas'}</span></div>
+              <div class="vt-card-bar"><div style="width:${pct}%"></div></div>
+              ${feitas?`<div class="vt-card-list">${vis.map(v=>`<div class="vt-card-item"><span class="vt-card-dot"></span><span>${v.data?new Date(v.data+'T00:00:00').toLocaleDateString('pt-BR'):'—'}${v.nota?` — ${esc(v.nota)}`:''}</span></div>`).join('')}</div>`:'<div class="vt-card-none">Nenhuma visita realizada ainda.</div>'}
+            </div>`;
+          })():''}
           ${p.notas?`<div class="proj-meta" style="margin-top:14px">${esc(p.notas)}</div>`:''}
           ${(p.arquivos&&p.arquivos.length)?`
           <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
@@ -225,7 +312,7 @@
             ${p.arquivos.map(f => `
               <div class="li" style="padding:10px 0">
                 <div><div>${esc(f.nome)}</div><div class="meta">${esc(linkHost(f.url))}</div></div>
-                <a href="${esc(f.url)}" target="_blank" rel="noopener" style="color:var(--bordeaux);text-decoration:none;font-weight:600;font-size:13px">Abrir ↗</a>
+                <a href="${esc(f.url)}" target="_blank" rel="noopener" data-arquivo="${esc(f.id)}" style="color:var(--bordeaux);text-decoration:none;font-weight:600;font-size:13px">Abrir ↗</a>
               </div>`).join('')}
           </div>`:''}
         </div>`).join('');
@@ -236,7 +323,7 @@
     if (eventos.length) {
       html += `<h2>Próximos compromissos</h2><div class="list">` + eventos.map(e => `
         <div class="li li-click" data-evt="${e.id}">
-          <div><div>${esc(e.titulo)}</div><div class="meta">${EVT[e.tipo]||''}${e.hora?(' · '+e.hora):''}${(e.notas||e.meet)?' · toque para ver':''}</div></div>
+          <div><div>${esc(e.titulo)}</div><div class="meta">${EVT[e.tipo]||''}${e.hora?(' · '+hrange(e.hora,e.horaFim)):''}${(e.notas||e.meet)?' · toque para ver':''}</div></div>
           <div style="display:flex;align-items:center;gap:14px">
             ${e.meet?`<a href="${esc(e.meet)}" target="_blank" rel="noopener" style="background:var(--bordeaux);color:#fff;text-decoration:none;font-weight:600;font-size:12.5px;padding:7px 12px;border-radius:8px;white-space:nowrap">🎥 Entrar na reunião</a>`:''}
             <span class="meta">${fmtDate(e.data)}</span>
@@ -248,11 +335,14 @@
       const totalP = financeiro.reduce((s,f)=>s+(Number(f.valor)||0),0);
       const pagoP = financeiro.filter(f=>f.status==='pago').reduce((s,f)=>s+(Number(f.valor)||0),0);
       const nPagas = financeiro.filter(f=>f.status==='pago').length;
+      const restantes = financeiro.filter(f=>f.status!=='pago');
+      const proxima = restantes.filter(f=>f.vencimento).sort((a,b)=>a.vencimento.localeCompare(b.vencimento))[0];
       html += `<h2>Pagamentos</h2>
         <div class="pay-sum">
           <span><strong>${nPagas} de ${financeiro.length}</strong> parcelas pagas</span>
           <span>Recebido <strong>${money(pagoP)}</strong></span>
           <span>Falta <strong>${money(totalP-pagoP)}</strong></span>
+          ${restantes.length?`<span><strong>${restantes.length}</strong> ${restantes.length>1?'parcelas restantes':'parcela restante'}${proxima?` · próxima vence ${fmtDate(proxima.vencimento)}`:''}</span>`:''}
         </div>
         <div class="list">` + financeiro.map(f => { const st=effFin(f); return `
         <div class="li">
@@ -265,6 +355,7 @@
     }
 
     document.getElementById('app').innerHTML = html;
+    hideSplash();
 
     document.querySelectorAll('[data-evt]').forEach(el => el.onclick = ev => {
       if (ev.target.closest('a')) return;
@@ -282,7 +373,7 @@
         <div class="modal">
           <div class="modal-head"><h3>${esc(e.titulo)}</h3><button type="button" class="x-btn" id="evClose">✕</button></div>
           <div class="modal-body">
-            <div style="color:var(--muted);font-size:13.5px;margin-bottom:14px;text-transform:capitalize">${dataFull}${e.hora?(' · '+e.hora):''} · ${EVT[e.tipo]||''}</div>
+            <div style="color:var(--muted);font-size:13.5px;margin-bottom:14px;text-transform:capitalize">${dataFull}${e.hora?(' · '+hrange(e.hora,e.horaFim)):''} · ${EVT[e.tipo]||''}</div>
             ${e.meet?`<a href="${esc(e.meet)}" target="_blank" rel="noopener" style="display:inline-block;background:var(--bordeaux);color:#fff;text-decoration:none;font-weight:600;font-size:14px;padding:10px 16px;border-radius:8px;margin-bottom:16px">🎥 Entrar na reunião</a>`:''}
             ${e.notas?`<div style="white-space:pre-wrap;font-size:14px;line-height:1.5;background:#faf7f6;border:1px solid var(--line);border-radius:8px;padding:12px 14px">${esc(e.notas)}</div>`:'<div style="color:var(--muted);font-size:13.5px">Sem observações.</div>'}
           </div>
