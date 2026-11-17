@@ -290,11 +290,22 @@ async function readBody(request) {
 }
 const emailOk = (e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
 
+// Formulários públicos só aceitam POST vindo do próprio site (barra envio automático de outras origens).
+function sameOrigin(request) {
+  const o = request.headers.get("Origin");
+  if (!o) return true; // navegadores sempre mandam Origin em POST de fetch; clientes sem Origin caem no rate limit
+  try { return new URL(o).host === new URL(request.url).host; } catch { return false; }
+}
+
 async function handleRegister(request, env) {
   if (!env.SESSION_SECRET) return json({ ok: false, error: "Servidor não configurado." }, 500);
   const rl = await rateLimit(env, "register:" + clientIp(request), 5, 60 * 60 * 1000);
   if (!rl.ok) return tooMany(rl.retryAfter);
+  if (!sameOrigin(request)) return json({ ok: false, error: "Origem não permitida." }, 403);
   const b = await readBody(request);
+  // Armadilha anti-robô: campo invisível no formulário. Gente não preenche; robô preenche.
+  // Responde "ok" sem criar nada, para o robô não perceber e tentar de outro jeito.
+  if (String(b.website || "").trim()) return json({ ok: true, user: null });
   const name = String(b.name || "").trim();
   const email = String(b.email || "").trim().toLowerCase();
   const senha = String(b.senha || "");
@@ -311,6 +322,65 @@ async function handleRegister(request, env) {
   ).bind(id, name, email, hash, salt, "client", Date.now()).run();
   const token = await signSession({ sub: id, role: "client" }, env.SESSION_SECRET);
   return json({ ok: true, user: { name, email, role: "client" } }, 200, { "Set-Cookie": sessionCookie(token, SESSION_TTL) });
+}
+
+// ---------- Esqueci a senha (só contas de cliente) ----------
+// Fluxo: POST /api/esqueci {email} -> e-mail com link /login/?reset=<token> (vale 1h, uso único)
+//        POST /api/redefinir {token, nova} -> troca a senha.
+// No banco fica só o SHA-256 do token; a resposta de /api/esqueci é sempre a mesma,
+// exista a conta ou não (não revela quem é cliente). O admin NÃO usa este fluxo
+// (a senha dele é o secret ADMIN_PASSWORD).
+const RESET_TTL = 60 * 60 * 1000;
+async function sha256Hex(str) {
+  return toHex(new Uint8Array(await crypto.subtle.digest("SHA-256", _enc.encode(str))));
+}
+async function handleEsqueci(request, env) {
+  if (!sameOrigin(request)) return json({ ok: false, error: "Origem não permitida." }, 403);
+  const rl = await rateLimit(env, "esqueci:" + clientIp(request), 5, 60 * 60 * 1000);
+  if (!rl.ok) return tooMany(rl.retryAfter);
+  const b = await readBody(request);
+  const email = String(b.email || "").trim().toLowerCase();
+  const generic = () => json({ ok: true, message: "Se existir uma conta com este e-mail, enviamos um link para redefinir a senha. Ele vale por 1 hora." });
+  if (!emailOk(email) || email === ADMIN_EMAIL.toLowerCase()) return generic();
+  // No máximo 3 e-mails por hora para o mesmo endereço (evita usar o site para encher a caixa de alguém).
+  const rlE = await rateLimit(env, "esqueci-email:" + (await sha256Hex(email)).slice(0, 32), 3, 60 * 60 * 1000);
+  if (!rlE.ok) return generic();
+  const row = await env.DB.prepare("SELECT id, name, email, ativo FROM users WHERE email=? AND role='client'").bind(email).first();
+  if (!row || row.ativo === 0) return generic();
+  const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
+  const agora = Date.now();
+  await env.DB.prepare("DELETE FROM password_resets WHERE user_id=? OR expires_at < ?").bind(row.id, agora).run();
+  await env.DB.prepare("INSERT INTO password_resets (token_hash,user_id,expires_at,created_at) VALUES (?,?,?,?)")
+    .bind(await sha256Hex(token), row.id, agora + RESET_TTL, agora).run();
+  const link = `${SITE}/login/?reset=${token}`;
+  await sendMail(env, row.email, "Redefinir sua senha — Estúdio Gecê",
+    `<div style="font-family:system-ui,Arial,sans-serif;max-width:560px;color:#211013">
+      <h2 style="color:#561624;margin:0 0 12px">Olá, ${esc(firstName(row.name))}!</h2>
+      <p>Recebemos um pedido para redefinir a senha da sua conta no portal do Estúdio Gecê.</p>
+      <p style="margin:22px 0"><a href="${link}" style="background:#561624;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;display:inline-block">Criar nova senha</a></p>
+      <p style="font-size:13px;color:#8a7a7d">O link vale por 1 hora e só pode ser usado uma vez. Se não foi você quem pediu, ignore este e-mail — sua senha continua a mesma.</p>
+      <p style="color:#8a7a7d;font-size:12px;margin-top:24px">Estúdio Gecê · Arquitetura</p></div>`);
+  return generic();
+}
+async function handleRedefinir(request, env) {
+  if (!sameOrigin(request)) return json({ ok: false, error: "Origem não permitida." }, 403);
+  const rl = await rateLimit(env, "redefinir:" + clientIp(request), 10, 60 * 60 * 1000);
+  if (!rl.ok) return tooMany(rl.retryAfter);
+  const b = await readBody(request);
+  const token = String(b.token || "");
+  const nova = String(b.nova || "");
+  const invalido = () => json({ ok: false, error: "Este link é inválido ou expirou. Peça um novo em “Esqueci minha senha”." }, 400);
+  if (!/^[0-9a-f]{64}$/.test(token)) return invalido();
+  if (nova.length < 6) return json({ ok: false, error: "A nova senha deve ter ao menos 6 caracteres." }, 400);
+  const r = await env.DB.prepare("SELECT user_id FROM password_resets WHERE token_hash=? AND expires_at > ?")
+    .bind(await sha256Hex(token), Date.now()).first();
+  if (!r) return invalido();
+  const { salt, hash } = await hashPassword(nova);
+  await env.DB.batch([
+    env.DB.prepare("UPDATE users SET password_hash=?, password_salt=? WHERE id=? AND role='client'").bind(hash, salt, r.user_id),
+    env.DB.prepare("DELETE FROM password_resets WHERE user_id=?").bind(r.user_id), // uso único
+  ]);
+  return json({ ok: true });
 }
 
 async function handleLogin(request, env) {
@@ -1081,6 +1151,7 @@ export default {
     ctx.waitUntil(syncInstagram(env));
     ctx.waitUntil(syncCaixa(env, 15).catch(() => {}));  // extrato Inter (últimos 15 dias, dedup)
     if (env.DB) ctx.waitUntil(env.DB.prepare("DELETE FROM rate_limits WHERE reset_at < ?").bind(Date.now()).run().catch(() => {}));
+    if (env.DB) ctx.waitUntil(env.DB.prepare("DELETE FROM password_resets WHERE expires_at < ?").bind(Date.now()).run().catch(() => {}));
   },
 };
 
@@ -1108,6 +1179,14 @@ async function route(request, env) {
     if (path === "/api/login") {
       if (request.method !== "POST") return json({ ok: false, error: "Método não permitido." }, 405);
       return handleLogin(request, env);
+    }
+    if (path === "/api/esqueci") {
+      if (request.method !== "POST") return json({ ok: false, error: "Método não permitido." }, 405);
+      return handleEsqueci(request, env);
+    }
+    if (path === "/api/redefinir") {
+      if (request.method !== "POST") return json({ ok: false, error: "Método não permitido." }, 405);
+      return handleRedefinir(request, env);
     }
     if (path === "/api/logout") return handleLogout();
     if (path === "/api/me") return handleMe(request, env);

@@ -205,6 +205,15 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   reset_at INTEGER NOT NULL
 );
 
+-- Pedidos de "esqueci a senha" (clientes). Guarda só o SHA-256 do token; vale 1h, uso único.
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id);
+
 CREATE INDEX IF NOT EXISTS idx_arquivos_projeto ON arquivos(projeto_id);
 CREATE INDEX IF NOT EXISTS idx_projetos_client ON projetos(client_id);
 CREATE INDEX IF NOT EXISTS idx_financeiro_projeto ON financeiro(projeto_id);

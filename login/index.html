@@ -29,6 +29,8 @@
   .btn:disabled { opacity:.6; cursor:default; }
   .msg { font-size:13px; color:var(--danger); background:#f6dede; border-radius:var(--radius); padding:10px 12px; margin-bottom:16px; display:none; }
   .msg.show { display:block; }
+  .msg.ok { color:var(--ok, #3f6b4f); background:#e2ede5; }
+  .linkbtn { background:none; border:none; padding:0; font:inherit; color:var(--bordeaux); cursor:pointer; }
   .foot { margin-top:22px; font-size:12.5px; color:var(--muted); text-align:center; }
   .foot a { color:var(--bordeaux); text-decoration:none; }
 </style>
@@ -51,8 +53,47 @@
       <input type="password" id="senha" name="senha" required autocomplete="current-password" placeholder="••••••••">
     </div>
     <button class="btn" type="submit" id="btn">Entrar</button>
-    <div class="foot">Ainda não tem conta? <a href="/registrar/">Criar conta</a></div>
+    <div class="foot" style="margin-top:14px"><button type="button" class="linkbtn" id="lnkEsqueci">Esqueci minha senha</button></div>
+    <div class="foot" style="margin-top:10px">Ainda não tem conta? <a href="/registrar/">Criar conta</a></div>
     <div class="foot" style="margin-top:8px"><a href="/">← Voltar ao site</a></div>
+  </form>
+
+  <!-- Esqueci a senha: pede o e-mail -->
+  <form class="card" id="esqueciForm" style="display:none" autocomplete="on">
+    <div class="brand">
+      <img class="mark" src="/assets/img/selo-fullcolor.svg" alt="Estúdio Gecê" />
+      <div class="txt">ESTÚDIO GECÊ<span>Área privada</span></div>
+    </div>
+    <h1>Esqueci minha senha</h1>
+    <p class="sub">Informe o e-mail da sua conta. Enviaremos um link para criar uma nova senha.</p>
+    <div class="msg" id="msgEsqueci"></div>
+    <div class="field">
+      <label for="emailEsqueci">E-mail</label>
+      <input type="email" id="emailEsqueci" required autocomplete="username" placeholder="voce@email.com">
+    </div>
+    <button class="btn" type="submit" id="btnEsqueci">Enviar link</button>
+    <div class="foot"><button type="button" class="linkbtn" data-voltar>← Voltar para o login</button></div>
+  </form>
+
+  <!-- Chegou pelo link do e-mail: define a nova senha -->
+  <form class="card" id="novaSenhaForm" style="display:none" autocomplete="on">
+    <div class="brand">
+      <img class="mark" src="/assets/img/selo-fullcolor.svg" alt="Estúdio Gecê" />
+      <div class="txt">ESTÚDIO GECÊ<span>Área privada</span></div>
+    </div>
+    <h1>Criar nova senha</h1>
+    <p class="sub">Escolha uma nova senha para a sua conta.</p>
+    <div class="msg" id="msgNova"></div>
+    <div class="field">
+      <label for="nova1">Nova senha</label>
+      <input type="password" id="nova1" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres">
+    </div>
+    <div class="field">
+      <label for="nova2">Repita a nova senha</label>
+      <input type="password" id="nova2" required minlength="6" autocomplete="new-password" placeholder="Repita a senha">
+    </div>
+    <button class="btn" type="submit" id="btnNova">Salvar nova senha</button>
+    <div class="foot"><button type="button" class="linkbtn" data-voltar>← Voltar para o login</button></div>
   </form>
 
 <script>
@@ -62,8 +103,54 @@
   const msg = document.getElementById('msg');
   const btn = document.getElementById('btn');
 
+  /* ---------- Esqueci a senha / nova senha ---------- */
+  const esqueciForm = document.getElementById('esqueciForm');
+  const novaSenhaForm = document.getElementById('novaSenhaForm');
+  const mostrar = qual => { [form, esqueciForm, novaSenhaForm].forEach(f => { f.style.display = f === qual ? '' : 'none'; }); };
+  const aviso = (el, txt, ok) => { el.textContent = txt; el.className = 'msg show' + (ok ? ' ok' : ''); };
+  // Token do link do e-mail: guarda em memória e tira da barra de endereço (não fica no histórico).
+  const resetToken = params.get('reset') || '';
+  if (resetToken) { try { history.replaceState(null, '', '/login/'); } catch (e) {} mostrar(novaSenhaForm); }
+
+  document.getElementById('lnkEsqueci').onclick = () => {
+    document.getElementById('emailEsqueci').value = document.getElementById('email').value;
+    mostrar(esqueciForm);
+  };
+  document.querySelectorAll('[data-voltar]').forEach(b => b.onclick = () => mostrar(form));
+
+  esqueciForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const m = document.getElementById('msgEsqueci'), b = document.getElementById('btnEsqueci');
+    m.className = 'msg'; b.disabled = true; b.textContent = 'Enviando…';
+    try {
+      const res = await fetch('/api/esqueci', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: document.getElementById('emailEsqueci').value }) });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) aviso(m, data.message || 'Se existir uma conta com este e-mail, enviamos um link.', true);
+      else aviso(m, data.error || 'Não foi possível enviar. Tente novamente.');
+    } catch { aviso(m, 'Erro de conexão. Tente novamente.'); }
+    finally { b.disabled = false; b.textContent = 'Enviar link'; }
+  });
+
+  novaSenhaForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const m = document.getElementById('msgNova'), b = document.getElementById('btnNova');
+    const n1 = document.getElementById('nova1').value, n2 = document.getElementById('nova2').value;
+    if (n1 !== n2) { aviso(m, 'As duas senhas não são iguais.'); return; }
+    m.className = 'msg'; b.disabled = true; b.textContent = 'Salvando…';
+    try {
+      const res = await fetch('/api/redefinir', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: resetToken, nova: n1 }) });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        mostrar(form);
+        aviso(msg, 'Senha alterada. Entre com a nova senha.', true);
+      } else aviso(m, data.error || 'Não foi possível alterar a senha.');
+    } catch { aviso(m, 'Erro de conexão. Tente novamente.'); }
+    finally { b.disabled = false; b.textContent = 'Salvar nova senha'; }
+  });
+
   // Se já está logado, não mostra o formulário de novo — manda direto pra área certa.
-  fetch('/api/me', { headers: { accept: 'application/json' } })
+  // (Exceto quando chegou pelo link de redefinição: aí a pessoa quer trocar a senha.)
+  if (!resetToken) fetch('/api/me', { headers: { accept: 'application/json' } })
     .then(r => r.ok ? r.json() : null)
     .then(d => {
       if (!d || !d.ok || !d.user) return;
@@ -75,7 +162,7 @@
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    msg.classList.remove('show');
+    msg.className = 'msg';
     btn.disabled = true; btn.textContent = 'Entrando…';
     try {
       const res = await fetch('/api/login', {

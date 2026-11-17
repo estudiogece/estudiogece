@@ -56,6 +56,11 @@
       <label for="senha">Senha</label>
       <input type="password" id="senha" name="senha" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres">
     </div>
+    <!-- Armadilha anti-robô: invisível para pessoas; quem preencher é descartado no servidor. -->
+    <div style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden" aria-hidden="true">
+      <label for="website">Não preencha este campo</label>
+      <input type="text" id="website" name="website" tabindex="-1" autocomplete="off">
+    </div>
     <button class="btn" type="submit" id="btn">Criar conta</button>
     <div class="foot">Já tem conta? <a href="/login/">Entrar</a></div>
   </form>
@@ -77,6 +82,7 @@
           name: document.getElementById('name').value,
           email: document.getElementById('email').value,
           senha: document.getElementById('senha').value,
+          website: document.getElementById('website').value,
         }),
       });
       const data = await res.json().catch(() => ({}));
