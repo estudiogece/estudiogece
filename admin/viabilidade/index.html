@@ -148,6 +148,8 @@ const CAMPOS = [
   ['terreno', 'terreno.registro_pct', 'Escritura e registro', '% do preço', 'PREMISSA'],
   ['terreno', 'terreno.corretagem_pct', 'Corretagem na compra', '% do preço', 'PREMISSA'],
 
+  ['legal', 'legal.aprovado', 'Projeto já aprovado?', '', 'ENTRADA', { sel: { nao: 'Não — conferir pela lei da zona', sim: 'Sim — usar as áreas do projeto aprovado' }, semFonte: 1, so: EDIF, ajuda: 'aprovado pela prefeitura (e pelo condomínio, se houver): os limites da lei já foram atendidos' }],
+  ['legal', 'legal.aprovacao', 'Aprovação', '', 'ENTRADA', { txt: 1, semFonte: 1, se: () => aprovado(), ph: 'órgão, nº do processo/alvará, data' }],
   ['legal', 'legal.ca_basico', 'Coeficiente de aproveitamento básico', '', 'LEI'],
   ['legal', 'legal.ca_maximo', 'Coeficiente de aproveitamento máximo', '', 'LEI', { ajuda: 'com outorga onerosa' }],
   ['legal', 'legal.outorga_rs_m2', 'Outorga onerosa por m² acima do básico', 'R$/m²', 'LEI'],
@@ -202,12 +204,15 @@ const CAMPOS = [
   ['cenarios', 'cen.atraso', 'Venda mais lenta (atraso)', 'meses', 'PREMISSA'],
 ];
 const FD = Object.fromEntries(CAMPOS.map(([s, k, l, u, t, x = {}]) => [k, { s, k, l, u, t, ...x }]));
+// projeto já aprovado: os parâmetros da lei saem da tela e da conta
+function aprovado() { return EDIF.includes(tip()) && V('legal.aprovado').v === 'sim'; }
+for (const d of Object.values(FD)) if (d.s === 'legal' && !['legal.aprovado', 'legal.aprovacao'].includes(d.k)) { const se0 = d.se; d.se = () => !aprovado() && (!se0 || se0()); }
 
 // premissas padrão (todas "a validar"); por tipologia e gerais
 const DEF = {
   todas: { 'proj.tipologia': 'casa', 'terreno.registro_pct': 1.5, 'terreno.corretagem_pct': 0, 'receita.metodo': 'comparaveis', 'receita.comissao_pct': 5,
     'custos.contingencia_pct': 5, 'custos.adm_pct': 0, 'custos.marketing_pct': 1, 'tempo.curva': 's', 'fin.tma_aa': 12, 'fin.regime': 'PF',
-    'cen.vgv_pct': 10, 'cen.custo_pct': 10, 'cen.atraso': 6 },
+    'cen.vgv_pct': 10, 'cen.custo_pct': 10, 'cen.atraso': 6, 'legal.aprovado': 'nao' },
   casa: { 'produto.eficiencia': 100, 'produto.n_unidades': 1, 'produto.vagas_unidade': 2, 'produto.pavimentos': 1, 'tempo.meses_projeto': 4, 'tempo.meses_obra': 10, 'tempo.venda_inicio': 3, 'tempo.venda_meses': 1 },
   multifamiliar: { 'produto.eficiencia': 70, 'produto.area_media': 70, 'produto.vagas_unidade': 1.5, 'produto.pavimentos': 8, 'tempo.meses_projeto': 8, 'tempo.meses_obra': 30, 'tempo.venda_inicio': 0, 'tempo.venda_meses': 18 },
   comercial: { 'produto.eficiencia': 65, 'produto.area_media': 40, 'produto.vagas_unidade': 1, 'produto.pavimentos': 4, 'tempo.meses_projeto': 10, 'tempo.meses_obra': 24, 'tempo.venda_inicio': 0, 'tempo.venda_meses': 24 },
@@ -262,7 +267,7 @@ function parseBR(s) {
   return isFinite(v) ? v : null;
 }
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const fmtUn = (v, u) => !nz(v) ? '—' : u === 'º mês' ? v + 'º mês' : u === 'meses' && v === 1 ? '1 mês' : u === 'R$' ? fR(v) : u && u.startsWith('%') ? fP(v) : u === 'R$/m²' ? fR(v) + '/m²' : fN(v, Number.isInteger(v) ? 0 : 2) + (u ? ' ' + u : '');
+const fmtUn = (v, u) => typeof v === 'string' && v ? esc(v) : !nz(v) ? '—' : u === 'º mês' ? v + 'º mês' : u === 'meses' && v === 1 ? '1 mês' : u === 'R$' ? fR(v) : u && u.startsWith('%') ? fP(v) : u === 'R$/m²' ? fR(v) + '/m²' : fN(v, Number.isInteger(v) ? 0 : 2) + (u ? ' ' + u : '');
 const badge = (o, pad) => `<span class="b ${pad ? 'pad' : ''}" style="background:var(--${o})" title="${pad ? 'premissa padrão, ainda não validada' : ''}">${ORIGEM[o] || o}${pad ? ' · padrão' : ''}</span>`;
 const mediana = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 function comps() {
@@ -302,13 +307,24 @@ function calc(cen = { vgv: 0, custo: 0, atraso: 0 }, reg = true) {
   const custoTerreno = step('Terreno', 'Custo total do terreno', pT + itbi + regR + corR, 'R$', 'CALC', '', 'preço + ITBI + escritura/registro + corretagem', true);
 
   // ---- envelope legal
-  const ca = use('legal.ca_basico', 'Envelope legal', null, semLei('CA básico'));
-  const cam = use('legal.ca_maximo', 'Envelope legal');
-  const outRs = use('legal.outorga_rs_m2', 'Envelope legal');
-  const to = use('legal.to', 'Envelope legal', null, semLei('Taxa de ocupação'));
-  const perm = use('legal.permeabilidade', 'Envelope legal', null, semLei('Permeabilidade'));
-  for (const k of ['legal.gabarito', 'legal.altura_max', 'legal.recuo_frontal', 'legal.recuo_lateral', 'legal.recuo_fundos', 'legal.vagas', 'legal.usos'])
-    use(k, 'Envelope legal', null, ['legal.gabarito', 'legal.recuo_frontal'].includes(k) ? semLei(FD[k].l) : null);
+  const aprov = aprovado();
+  let ca = null, cam = null, outRs = null, to = null, perm = null;
+  if (aprov) {
+    const ap = (V('legal.aprovacao').v || '').trim();
+    step('Envelope legal', 'Projeto já aprovado: limites da lei atendidos', ap || 'aprovado', '', 'ENTRADA', 'a área construída e a computável vêm do projeto aprovado');
+    if (!ap) pend.push({ t: 'Projeto aprovado: anote o órgão, o nº do processo/alvará e a data.' });
+    const xa0 = V('produto.area_construida');
+    if (!nz(xa0.v)) pend.push({ forte: 1, t: 'Projeto aprovado: informe a área construída do projeto aprovado (em Produto).' });
+    else if (!(S.campos['produto.area_construida']?.fonte || '').trim()) pend.push({ t: 'Projeto aprovado: cite a prancha/quadro de áreas como fonte da área construída.' });
+  } else {
+    ca = use('legal.ca_basico', 'Envelope legal', null, semLei('CA básico'));
+    cam = use('legal.ca_maximo', 'Envelope legal');
+    outRs = use('legal.outorga_rs_m2', 'Envelope legal');
+    to = use('legal.to', 'Envelope legal', null, semLei('Taxa de ocupação'));
+    perm = use('legal.permeabilidade', 'Envelope legal', null, semLei('Permeabilidade'));
+    for (const k of ['legal.gabarito', 'legal.altura_max', 'legal.recuo_frontal', 'legal.recuo_lateral', 'legal.recuo_fundos', 'legal.vagas', 'legal.usos'])
+      use(k, 'Envelope legal', null, ['legal.gabarito', 'legal.recuo_frontal'].includes(k) ? semLei(FD[k].l) : null);
+  }
   let areaBas = null, areaMax = null;
   if (nz(At) && nz(ca)) areaBas = step('Envelope legal', 'Área computável máxima (CA básico)', At * ca, 'm²', 'CALC', '', `${fN(At)} m² × ${fN(ca)}`, true);
   if (nz(At) && nz(cam)) areaMax = step('Envelope legal', 'Área computável máxima (CA máximo)', At * cam, 'm²', 'CALC', '', `${fN(At)} m² × ${fN(cam)}`);
@@ -532,7 +548,7 @@ function desenhaForm() {
     return `<section class="card"><h2>${titulo}${sub ? `<small>${sub}</small>` : ''}</h2>${rows}${extra}</section>`;
   }).join('') + `<div class="leg">${Object.entries(ORIGEM).map(([k, v]) => `<span>${badge(k)} ${({ LEI: 'lei, com artigo', PREMISSA: 'premissa a validar', MERCADO: 'pesquisa de mercado', ORCAMENTO: 'orçamento ORSE', ENTRADA: 'dado do projeto/terreno', CALC: 'calculado', SEMFONTE: 'ignorado: falta fonte' })[k]}</span>`).join('')}</div>`;
 }
-const ESTRUTURAIS = ['proj.tipologia', 'receita.metodo', 'custos.obra_fonte', 'fin.regime'];
+const ESTRUTURAIS = ['proj.tipologia', 'receita.metodo', 'custos.obra_fonte', 'fin.regime', 'legal.aprovado'];
 document.addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.k) {
