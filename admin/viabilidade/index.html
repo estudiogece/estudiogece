@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Viabilidade — Estúdio Gecê</title>
+<!--
+  Ferramenta de viabilidade do Estúdio Gecê (própria; o MVV da MENTUM foi só referência).
+  Cadeia: terreno → envelope legal → área construída → área privativa → unidades → VGV → custo → lucro, margem, retorno.
+  Tudo roda neste arquivo, sem internet. Os dados ficam no navegador e podem ser salvos/abertos como .json.
+  Regra: parâmetro legal sem fonte (lei/artigo) NÃO entra no cálculo.
+-->
+<style>
+:root{--tx:#1d1f23;--mut:#667085;--ln:#e4e7ec;--bg:#f6f7f9;--card:#fff;--ac:#1f3b57;--neg:#b42318;--pos:#067647;
+--LEI:#6941c6;--PREMISSA:#b54708;--MERCADO:#175cd3;--ORCAMENTO:#067647;--ENTRADA:#475467;--CALC:#98a2b3;--SEMFONTE:#b42318}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--tx);background:var(--bg)}
+header{background:var(--card);border-bottom:1px solid var(--ln);padding:10px 24px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header h1{font-size:15px;margin:0 12px 0 0;font-weight:600}
+header .esp{flex:1}
+button,.bt{font:inherit;border:1px solid var(--ln);background:#fff;border-radius:6px;padding:5px 10px;cursor:pointer;color:var(--tx)}
+button:hover,.bt:hover{border-color:#98a2b3}
+button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.bt input{display:none}
+main{max-width:1240px;margin:0 auto;padding:16px 24px 60px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:10px 12px}
+.kpi small{display:block;color:var(--mut);font-size:12px}
+.kpi b{font-size:18px;font-variant-numeric:tabular-nums;font-weight:600}
+.kpi b.neg{color:var(--neg)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+section.card{background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:14px 16px;margin-bottom:14px}
+section.card h2{font-size:14px;margin:0 0 10px;font-weight:600;display:flex;gap:8px;align-items:baseline}
+section.card h2 small{color:var(--mut);font-weight:400;font-size:12px}
+.row{display:grid;grid-template-columns:minmax(170px,1.3fr) 130px 62px minmax(120px,1.4fr) 92px;gap:8px;align-items:center;padding:4px 0;border-top:1px solid #f2f4f7}
+.row:first-of-type{border-top:0}
+.row label small{display:block;color:var(--mut);font-size:11.5px}
+.row input,.row select{width:100%;font:inherit;padding:4px 6px;border:1px solid var(--ln);border-radius:5px;background:#fff}
+.row .largo{grid-column:span 3}
+.row input.num{text-align:right;font-variant-numeric:tabular-nums}
+.row input.fonte{font-size:12px;color:var(--mut)}
+.row .un{color:var(--mut);font-size:12px}
+.row.erro input.fonte{border-color:var(--neg);background:#fef3f2}
+.b{display:inline-block;font-size:10.5px;font-weight:600;letter-spacing:.02em;padding:1px 6px;border-radius:10px;color:#fff;white-space:nowrap}
+.b.pad{opacity:.75;background-image:repeating-linear-gradient(45deg,transparent 0 3px,rgba(255,255,255,.25) 3px 6px)}
+aside .card{position:sticky;top:64px}
+.pend{margin:0;padding-left:18px;font-size:13px}
+.pend li{margin:3px 0}
+.pend li.forte{color:var(--neg)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:5px 8px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:12px}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.bloco td{background:#f9fafb;font-weight:600;color:var(--ac);padding-top:10px}
+tr.chave td{font-weight:600}
+td .f{display:block;color:var(--mut);font-size:12px}
+.comp input{width:100%;font:inherit;font-size:12.5px;padding:3px 5px;border:1px solid var(--ln);border-radius:4px}
+.comp td{padding:3px 4px}
+.mat td{text-align:center;font-variant-numeric:tabular-nums}
+.leg{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--mut);margin:6px 0}
+.muted{color:var(--mut)}
+.aviso{background:#fffaeb;border:1px solid #fedf89;border-radius:6px;padding:8px 10px;font-size:13px;margin-bottom:10px}
+#relatorio .capa{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;border-bottom:2px solid var(--ac);padding-bottom:8px;margin-bottom:14px}
+#relatorio .capa h2{font-size:20px;margin:0}
+details summary{cursor:pointer;color:var(--ac);margin:6px 0}
+@media print{
+  header,.noprint{display:none!important}
+  body{background:#fff}
+  main{padding:0;max-width:none}
+  section.card{border:0;padding:0 0 10px;break-inside:avoid}
+  .kpi{border-color:#ccc}
+  details{display:block}
+  details>*{display:block}
+  .b{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+header .voltar{color:inherit;text-decoration:none;opacity:.75;margin-right:8px;font-size:.9em}header .voltar:hover{opacity:1}
+@media print{header .voltar{display:none}}
+</style>
+</head>
+<body>
+<header>
+  <a href="/admin/#/dashboard" class="voltar" title="Voltar ao painel">← Painel</a>
+  <h1>Viabilidade · Estúdio Gecê</h1>
+  <button id="tabE" class="on">Entradas</button>
+  <button id="tabR">Relatório do investidor</button>
+  <span class="esp"></span>
+  <label class="bt" title="resumo.json gerado pelo scripts\orcamento.mjs">Carregar orçamento<input type="file" id="fOrc" accept=".json"></label>
+  <label class="bt">Abrir estudo<input type="file" id="fAbrir" accept=".json"></label>
+  <button id="bSalvar">Salvar estudo (.json)</button>
+  <button id="bImprimir">Imprimir / PDF</button>
+  <button id="bNovo">Novo</button>
+</header>
+<main>
+  <div class="kpis" id="kpis"></div>
+  <div id="entradas" class="grid">
+    <div id="form"></div>
+    <aside><div class="card"><section class="card"><h2>Pendências</h2><ul class="pend" id="pend"></ul></section></div></aside>
+  </div>
+  <div id="relatorio" hidden></div>
+</main>
+<script>
+// ======================= definições =======================
+const TIPOS = { casa: 'Casa unifamiliar', multifamiliar: 'Edifício multifamiliar', comercial: 'Comercial de grande porte', loteamento: 'Condomínio horizontal / loteamento' };
+const EDIF = ['casa', 'multifamiliar', 'comercial'];
+const ORIGEM = { LEI: 'LEI', PREMISSA: 'PREMISSA', MERCADO: 'MERCADO', ORCAMENTO: 'ORÇAMENTO', ENTRADA: 'ENTRADA', CALC: 'CÁLCULO', SEMFONTE: 'SEM FONTE' };
+const REGIME = { PF: 'Pessoa física — ganho de capital', RET: 'PJ — RET (patrimônio de afetação)', presumido: 'PJ — lucro presumido', nenhum: 'Não considerar' };
+
+const SECOES = [
+  ['proj', 'Projeto', ''],
+  ['terreno', 'Terreno', 'compra e custos de aquisição'],
+  ['legal', 'Parâmetros legais', 'cada valor precisa da lei/artigo; sem fonte, não entra no cálculo'],
+  ['produto', 'Produto', 'premissas de projeto: o padrão muda com a tipologia'],
+  ['receita', 'Receita', 'preço de venda e comissão'],
+  ['custos', 'Custos', 'obra, projetos, taxas'],
+  ['tempo', 'Prazos', 'cronograma em meses'],
+  ['financeiro', 'Financeiro e impostos', ''],
+  ['cenarios', 'Cenários', 'quanto cada cenário mexe na premissa'],
+];
+// [seção, chave, rótulo, unidade, origem, extras]
+const CAMPOS = [
+  ['proj', 'proj.nome', 'Nome do estudo', '', 'ENTRADA', { txt: 1, semFonte: 1 }],
+  ['proj', 'proj.local', 'Local', '', 'ENTRADA', { txt: 1, semFonte: 1 }],
+  ['proj', 'proj.tipologia', 'Tipologia', '', 'ENTRADA', { sel: TIPOS, semFonte: 1 }],
+  ['proj', 'proj.investidores', 'Investidores', '', 'ENTRADA', { txt: 1, semFonte: 1 }],
+  ['proj', 'proj.data', 'Data-base do estudo', '', 'ENTRADA', { txt: 1, semFonte: 1, ph: 'AAAA-MM' }],
+
+  ['terreno', 'terreno.area', 'Área do terreno', 'm²', 'ENTRADA', { fonteDef: 'matrícula / escritura' }],
+  ['terreno', 'terreno.testada', 'Testada', 'm', 'ENTRADA', { fonteDef: 'matrícula / levantamento' }],
+  ['terreno', 'terreno.preco', 'Preço do terreno', 'R$', 'MERCADO'],
+  ['terreno', 'terreno.itbi_pct', 'ITBI', '%', 'LEI', { ajuda: 'alíquota da lei municipal' }],
+  ['terreno', 'terreno.registro_pct', 'Escritura e registro', '% do preço', 'PREMISSA'],
+  ['terreno', 'terreno.corretagem_pct', 'Corretagem na compra', '% do preço', 'PREMISSA'],
+
+  ['legal', 'legal.ca_basico', 'Coeficiente de aproveitamento básico', '', 'LEI'],
+  ['legal', 'legal.ca_maximo', 'Coeficiente de aproveitamento máximo', '', 'LEI', { ajuda: 'com outorga onerosa' }],
+  ['legal', 'legal.outorga_rs_m2', 'Outorga onerosa por m² acima do básico', 'R$/m²', 'LEI'],
+  ['legal', 'legal.to', 'Taxa de ocupação', '%', 'LEI', { ajuda: 'se varia por pavimento, anote na fonte' }],
+  ['legal', 'legal.permeabilidade', 'Taxa de permeabilidade mínima', '%', 'LEI'],
+  ['legal', 'legal.gabarito', 'Gabarito', 'pav.', 'LEI'],
+  ['legal', 'legal.altura_max', 'Altura máxima', 'm', 'LEI'],
+  ['legal', 'legal.recuo_frontal', 'Recuo frontal', 'm', 'LEI'],
+  ['legal', 'legal.recuo_lateral', 'Recuos laterais', 'm', 'LEI'],
+  ['legal', 'legal.recuo_fundos', 'Recuo de fundos', 'm', 'LEI'],
+  ['legal', 'legal.vagas', 'Vagas exigidas', '', 'LEI', { txt: 1 }],
+  ['legal', 'legal.usos', 'Usos permitidos', '', 'LEI', { txt: 1 }],
+  ['legal', 'legal.area_publica_pct', 'Áreas públicas / doação', '% da gleba', 'LEI', { so: ['loteamento'] }],
+  ['legal', 'legal.lote_minimo', 'Lote mínimo', 'm²', 'LEI', { so: ['loteamento'] }],
+
+  ['produto', 'produto.area_construida', 'Área construída total', 'm²', 'ENTRADA', { so: EDIF, ajuda: 'em branco: vem do orçamento (ORC_AREAS) ou do CA básico' }],
+  ['produto', 'produto.area_computavel', 'Área computável (para o CA)', 'm²', 'ENTRADA', { so: EDIF, ajuda: 'em branco = área construída' }],
+  ['produto', 'produto.eficiencia', 'Eficiência (privativa ÷ construída)', '%', 'PREMISSA', { so: EDIF, ajuda: 'desconta circulação (15–20%), áreas técnicas, garagem' }],
+  ['produto', 'produto.area_privativa', 'Área privativa total', 'm²', 'ENTRADA', { so: EDIF, ajuda: 'em branco = construída × eficiência' }],
+  ['produto', 'produto.area_media', 'Área privativa média por unidade', 'm²', 'PREMISSA', { so: ['multifamiliar', 'comercial'] }],
+  ['produto', 'produto.n_unidades', 'Número de unidades', 'un', 'PREMISSA', { so: EDIF, ajuda: 'em branco = privativa ÷ área média' }],
+  ['produto', 'produto.vagas_unidade', 'Vagas por unidade', '', 'PREMISSA', { so: EDIF }],
+  ['produto', 'produto.pavimentos', 'Pavimentos', '', 'PREMISSA', { so: EDIF }],
+  ['produto', 'lote.area_media', 'Área média do lote', 'm²', 'PREMISSA', { so: ['loteamento'] }],
+
+  ['receita', 'receita.metodo', 'Como calcular o VGV', '', 'ENTRADA', { sel: { comparaveis: 'Preço/m² pela mediana dos comparáveis', m2: 'Preço/m² informado', total: 'VGV total informado' }, semFonte: 1 }],
+  ['receita', 'receita.preco_m2', 'Preço de venda por m² privativo', 'R$/m²', 'MERCADO', { se: () => V('receita.metodo').v === 'm2' }],
+  ['receita', 'receita.vgv_total', 'VGV total', 'R$', 'MERCADO', { se: () => V('receita.metodo').v === 'total' }],
+  ['receita', 'receita.comissao_pct', 'Comissão de venda', '% do VGV', 'PREMISSA'],
+
+  ['custos', 'custos.obra_fonte', 'Custo da obra vem de', '', 'ENTRADA', { sel: { orcamento: 'Orçamento ORSE (resumo.json)', parametrico: 'Custo paramétrico (R$/m²)' }, semFonte: 1 }],
+  ['custos', 'custos.custo_m2', 'Custo paramétrico da obra', 'R$/m²', 'PREMISSA', { se: () => V('custos.obra_fonte').v === 'parametrico', ajuda: 'por m² construído; no loteamento, por m² de gleba' }],
+  ['custos', 'custos.contingencia_pct', 'Contingência', '% da obra', 'PREMISSA'],
+  ['custos', 'custos.adm_pct', 'Administração / gerenciamento', '% da obra', 'PREMISSA', { ajuda: 'além do BDI já incluso no orçamento' }],
+  ['custos', 'custos.projetos', 'Projetos e consultorias', 'R$', 'ENTRADA'],
+  ['custos', 'custos.legalizacao', 'Taxas e legalização', 'R$', 'ENTRADA', { ajuda: 'alvará, habite-se, averbação, condomínio' }],
+  ['custos', 'custos.marketing_pct', 'Marketing e vendas', '% do VGV', 'PREMISSA'],
+  ['custos', 'custos.outros', 'Outros custos', 'R$', 'ENTRADA'],
+
+  ['tempo', 'tempo.meses_projeto', 'Projeto e aprovação', 'meses', 'PREMISSA'],
+  ['tempo', 'tempo.meses_obra', 'Obra', 'meses', 'PREMISSA'],
+  ['tempo', 'tempo.curva', 'Ritmo de gasto da obra', '', 'PREMISSA', { sel: { s: 'Curva S (devagar, rápido, devagar)', linear: 'Linear' }, semFonte: 1 }],
+  ['tempo', 'tempo.venda_inicio', 'Início das vendas após o fim da obra', 'meses', 'PREMISSA', { ajuda: 'negativo = vende antes de terminar' }],
+  ['tempo', 'tempo.venda_meses', 'Prazo para vender tudo', 'meses', 'PREMISSA', { ajuda: 'recebimento à vista em cada venda' }],
+
+  ['financeiro', 'fin.tma_aa', 'Taxa mínima de atratividade', '% a.a.', 'MERCADO', { ajuda: 'quanto o dinheiro renderia parado' }],
+  ['financeiro', 'fin.regime', 'Tributação da venda', '', 'ENTRADA', { sel: REGIME, semFonte: 1 }],
+  ['financeiro', 'fin.aliquota', 'Alíquota do imposto', '%', 'LEI'],
+
+  ['cenarios', 'cen.vgv_pct', 'Queda do VGV', '%', 'PREMISSA'],
+  ['cenarios', 'cen.custo_pct', 'Aumento do custo da obra', '%', 'PREMISSA'],
+  ['cenarios', 'cen.atraso', 'Venda mais lenta (atraso)', 'meses', 'PREMISSA'],
+];
+const FD = Object.fromEntries(CAMPOS.map(([s, k, l, u, t, x = {}]) => [k, { s, k, l, u, t, ...x }]));
+
+// premissas padrão (todas "a validar"); por tipologia e gerais
+const DEF = {
+  todas: { 'proj.tipologia': 'casa', 'terreno.registro_pct': 1.5, 'terreno.corretagem_pct': 0, 'receita.metodo': 'comparaveis', 'receita.comissao_pct': 5,
+    'custos.contingencia_pct': 5, 'custos.adm_pct': 0, 'custos.marketing_pct': 1, 'tempo.curva': 's', 'fin.tma_aa': 12, 'fin.regime': 'PF',
+    'cen.vgv_pct': 10, 'cen.custo_pct': 10, 'cen.atraso': 6 },
+  casa: { 'produto.eficiencia': 100, 'produto.n_unidades': 1, 'produto.vagas_unidade': 2, 'produto.pavimentos': 1, 'tempo.meses_projeto': 4, 'tempo.meses_obra': 10, 'tempo.venda_inicio': 3, 'tempo.venda_meses': 1 },
+  multifamiliar: { 'produto.eficiencia': 70, 'produto.area_media': 70, 'produto.vagas_unidade': 1.5, 'produto.pavimentos': 8, 'tempo.meses_projeto': 8, 'tempo.meses_obra': 30, 'tempo.venda_inicio': 0, 'tempo.venda_meses': 18 },
+  comercial: { 'produto.eficiencia': 65, 'produto.area_media': 40, 'produto.vagas_unidade': 1, 'produto.pavimentos': 4, 'tempo.meses_projeto': 10, 'tempo.meses_obra': 24, 'tempo.venda_inicio': 0, 'tempo.venda_meses': 24 },
+  loteamento: { 'lote.area_media': 360, 'tempo.meses_projeto': 12, 'tempo.meses_obra': 18, 'tempo.venda_inicio': 0, 'tempo.venda_meses': 36 },
+};
+
+// ======================= estado =======================
+const LS = 'gece-viabilidade-v1';
+const novo = () => ({ versao: 1, campos: {}, comparaveis: [], orcamento: null });
+let S = (() => { try { return JSON.parse(localStorage.getItem(LS)) || novo(); } catch { return novo(); } })();
+const grava = () => localStorage.setItem(LS, JSON.stringify(S));
+const tip = () => (S.campos['proj.tipologia'] || {}).v || 'casa';
+
+function padrao(k) {
+  const t = tip();
+  if (k === 'fin.aliquota') {
+    const r = V('fin.regime').v;
+    if (r === 'PF') return { v: 15, o: 'LEI', f: 'Lei 8.981/1995, art. 21, red. Lei 13.259/2016: 15% sobre ganho de capital até R$ 5 mi — confirmar com contador' };
+    if (r === 'RET') return { v: 4, o: 'LEI', f: 'Lei 10.931/2004, art. 4º: RET 4% da receita — confirmar com contador' };
+    if (r === 'nenhum') return { v: 0, o: 'PREMISSA', f: 'tributação desconsiderada' };
+    return null;
+  }
+  if (k === 'custos.obra_fonte') return { v: S.orcamento ? 'orcamento' : 'parametrico', o: 'ENTRADA', f: '' };
+  const v = DEF[t]?.[k] ?? DEF.todas[k];
+  return v == null ? null : { v, o: 'PREMISSA', f: `padrão para ${TIPOS[t].toLowerCase()} — validar` };
+}
+// valor efetivo de um campo: digitado > padrão. Legal sem fonte = ignorado.
+function V(k) {
+  const d = FD[k], c = S.campos[k] || {};
+  if (c.v !== undefined && c.v !== null && c.v !== '') {
+    const f = (c.fonte || '').trim();
+    if (d.t === 'LEI' && !f) return { v: null, o: 'SEMFONTE', f: '', bruto: c.v };
+    return { v: c.v, o: d.t, f: f || d.fonteDef || '' };
+  }
+  const p = padrao(k);
+  if (p) return { ...p, padrao: true };
+  return { v: null, o: d.t, f: '' };
+}
+
+// ======================= números =======================
+const nz = v => v != null && isFinite(v);
+const fN = (v, d = 2) => nz(v) ? v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) : '—';
+const fR = v => nz(v) ? 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : '—';
+const fP = (v, d = 1) => nz(v) ? fN(v, d) + '%' : '—';
+const fIn = v => typeof v === 'number' ? v.toLocaleString('pt-BR', { useGrouping: false, maximumFractionDigits: 6 }) : v;
+function parseBR(s) {
+  s = String(s).replace(/R\$|%|\s/g, '');
+  if (!s) return null;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
+  const v = parseFloat(s);
+  return isFinite(v) ? v : null;
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const fmtUn = (v, u) => !nz(v) ? '—' : u === 'º mês' ? v + 'º mês' : u === 'meses' && v === 1 ? '1 mês' : u === 'R$' ? fR(v) : u && u.startsWith('%') ? fP(v) : u === 'R$/m²' ? fR(v) + '/m²' : fN(v, Number.isInteger(v) ? 0 : 2) + (u ? ' ' + u : '');
+const badge = (o, pad) => `<span class="b ${pad ? 'pad' : ''}" style="background:var(--${o})" title="${pad ? 'premissa padrão, ainda não validada' : ''}">${ORIGEM[o] || o}${pad ? ' · padrão' : ''}</span>`;
+const mediana = a => { const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+function comps() {
+  const ok = S.comparaveis.filter(c => nz(c.area) && c.area > 0 && nz(c.preco));
+  return { n: ok.length, med: ok.length ? mediana(ok.map(c => c.preco / c.area)) : null };
+}
+const mesLabel = m => {
+  const base = (V('proj.data').v || new Date().toISOString().slice(0, 7)).match(/^(\d{4})-(\d{1,2})/);
+  if (!base) return 'mês ' + m;
+  const d = new Date(+base[1], +base[2] - 1 + m, 1);
+  return d.toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }).replace('. de ', '/').replace(' de ', '/');
+};
+
+// ======================= cálculo =======================
+function calc(cen = { vgv: 0, custo: 0, atraso: 0 }, reg = true) {
+  const P = [], pend = [];
+  const t = tip(), lote = t === 'loteamento';
+  const step = (bloco, desc, valor, un, o, f = '', form = '', chave = false) => { if (reg) P.push({ bloco, desc, valor, un, o, f, form, chave }); return valor; };
+  const use = (k, bloco, desc, obrig) => {
+    const x = V(k), d = FD[k];
+    if (x.o === 'SEMFONTE') { pend.push({ forte: 1, t: `${d.l}: valor "${fIn(x.bruto)}" sem fonte — ignorado. Informe a lei/artigo.` }); step(bloco, desc || d.l, null, d.u, 'SEMFONTE', 'valor ignorado: falta a fonte'); return null; }
+    if (!nz(x.v) && typeof x.v !== 'string') { if (obrig) pend.push({ forte: d.t === 'LEI' || ['terreno.area', 'terreno.preco', 'receita.vgv_total', 'receita.preco_m2', 'custos.custo_m2'].includes(k), t: obrig }); if (reg && d.t === 'LEI') step(bloco, desc || d.l, null, d.u, 'LEI', 'não informado'); return null; }
+    step(bloco, desc || d.l, x.v, d.u, x.o, x.f, '', false);
+    if (x.padrao && x.o === 'PREMISSA') pend.push({ t: `Premissa padrão em uso: ${d.l} = ${fmtUn(x.v, d.u)}.`, premissa: 1 });
+    return x.v;
+  };
+  const semLei = l => `${l}: não informado. Consultar a lei da zona (não suponho valor).`;
+
+  // ---- terreno
+  const At = use('terreno.area', 'Terreno', null, 'Área do terreno não informada.');
+  const pT = use('terreno.preco', 'Terreno', null, 'Preço do terreno não informado.') || 0;
+  const itbiP = use('terreno.itbi_pct', 'Terreno', null, 'ITBI: informe a alíquota com a lei municipal (fica fora da conta até lá).');
+  const regP = use('terreno.registro_pct', 'Terreno') || 0, corP = use('terreno.corretagem_pct', 'Terreno') || 0;
+  const itbi = step('Terreno', 'ITBI', pT * (itbiP || 0) / 100, 'R$', 'CALC', '', `${fR(pT)} × ${fP(itbiP || 0)}`);
+  const regR = step('Terreno', 'Escritura e registro', pT * regP / 100, 'R$', 'CALC', '', `${fR(pT)} × ${fP(regP)}`);
+  const corR = corP ? step('Terreno', 'Corretagem na compra', pT * corP / 100, 'R$', 'CALC', '', `${fR(pT)} × ${fP(corP)}`) : 0;
+  const custoTerreno = step('Terreno', 'Custo total do terreno', pT + itbi + regR + corR, 'R$', 'CALC', '', 'preço + ITBI + escritura/registro + corretagem', true);
+
+  // ---- envelope legal
+  const ca = use('legal.ca_basico', 'Envelope legal', null, semLei('CA básico'));
+  const cam = use('legal.ca_maximo', 'Envelope legal');
+  const outRs = use('legal.outorga_rs_m2', 'Envelope legal');
+  const to = use('legal.to', 'Envelope legal', null, semLei('Taxa de ocupação'));
+  const perm = use('legal.permeabilidade', 'Envelope legal', null, semLei('Permeabilidade'));
+  for (const k of ['legal.gabarito', 'legal.altura_max', 'legal.recuo_frontal', 'legal.recuo_lateral', 'legal.recuo_fundos', 'legal.vagas', 'legal.usos'])
+    use(k, 'Envelope legal', null, ['legal.gabarito', 'legal.recuo_frontal'].includes(k) ? semLei(FD[k].l) : null);
+  let areaBas = null, areaMax = null;
+  if (nz(At) && nz(ca)) areaBas = step('Envelope legal', 'Área computável máxima (CA básico)', At * ca, 'm²', 'CALC', '', `${fN(At)} m² × ${fN(ca)}`, true);
+  if (nz(At) && nz(cam)) areaMax = step('Envelope legal', 'Área computável máxima (CA máximo)', At * cam, 'm²', 'CALC', '', `${fN(At)} m² × ${fN(cam)}`);
+  if (nz(At) && nz(to)) step('Envelope legal', 'Projeção máxima da edificação (TO)', At * to / 100, 'm²', 'CALC', '', `${fN(At)} m² × ${fP(to)}`);
+  if (nz(At) && nz(perm)) step('Envelope legal', 'Área permeável mínima', At * perm / 100, 'm²', 'CALC', '', `${fN(At)} m² × ${fP(perm)}`);
+
+  // ---- produto
+  let Ac = null, Apriv = null, n = null, outArea = 0;
+  const O = S.orcamento;
+  if (!lote) {
+    const xa = V('produto.area_construida');
+    if (nz(xa.v)) Ac = step('Produto', 'Área construída total', xa.v, 'm²', xa.o, xa.f, '', true);
+    else if (O?.areas?.construida) Ac = step('Produto', 'Área construída total', O.areas.construida, 'm²', 'ORCAMENTO', 'tabela ORC_AREAS do Revit', '', true);
+    else if (nz(areaBas)) Ac = step('Produto', 'Área construída total (adotada = máximo pelo CA básico)', areaBas, 'm²', 'CALC', 'estudo de massa: ocupa o envelope', '', true);
+    else pend.push({ forte: 1, t: 'Área construída: informe, carregue o orçamento ou preencha o CA com fonte.' });
+    const xc = V('produto.area_computavel');
+    const Acomp = nz(xc.v) ? step('Produto', 'Área computável', xc.v, 'm²', xc.o, xc.f) : Ac;
+    if (nz(Acomp) && nz(areaBas)) {
+      if (Acomp <= areaBas + 1e-6) step('Envelope legal', 'Verificação do CA: dentro do básico', Acomp / At, '', 'CALC', '', `${fN(Acomp)} ÷ ${fN(At)} m² ≤ ${fN(ca)}`);
+      else {
+        outArea = step('Envelope legal', 'Área acima do CA básico (outorga onerosa)', Acomp - areaBas, 'm²', 'CALC', '', `${fN(Acomp)} − ${fN(areaBas)} m²`);
+        if (nz(areaMax) && Acomp > areaMax + 1e-6) pend.push({ forte: 1, t: `Área computável (${fN(Acomp)} m²) passa do CA máximo (${fN(areaMax)} m²): o projeto não cabe no terreno.` });
+        if (!nz(cam)) pend.push({ forte: 1, t: 'Área acima do CA básico e CA máximo não informado.' });
+        if (!nz(outRs)) pend.push({ forte: 1, t: 'Há área acima do CA básico, mas o valor da outorga não foi informado (com fonte).' });
+      }
+    }
+    const ef = use('produto.eficiencia', 'Produto');
+    const xp = V('produto.area_privativa');
+    if (nz(xp.v)) Apriv = step('Produto', 'Área privativa total', xp.v, 'm²', xp.o, xp.f, '', true);
+    else if (O?.areas?.privativa) Apriv = step('Produto', 'Área privativa total', O.areas.privativa, 'm²', 'ORCAMENTO', 'tabela ORC_AREAS do Revit', '', true);
+    else if (nz(Ac) && nz(ef)) Apriv = step('Produto', 'Área privativa total', Ac * ef / 100, 'm²', 'CALC', '', `${fN(Ac)} m² × ${fP(ef)}`, true);
+    const xn = V('produto.n_unidades');
+    if (nz(xn.v) && !(xn.padrao && t !== 'casa')) n = use('produto.n_unidades', 'Produto');
+    else {
+      const am = use('produto.area_media', 'Produto');
+      if (nz(Apriv) && nz(am)) n = step('Produto', 'Número de unidades', Math.max(1, Math.floor(Apriv / am)), 'un', 'CALC', '', `${fN(Apriv)} ÷ ${fN(am)} m², para baixo`, true);
+    }
+    if (nz(n) && nz(Apriv) && n > 1) step('Produto', 'Área privativa média por unidade', Apriv / n, 'm²', 'CALC', '', `${fN(Apriv)} ÷ ${n}`);
+    const vu = use('produto.vagas_unidade', 'Produto');
+    if (nz(vu) && nz(n)) step('Produto', 'Vagas do produto', Math.ceil(vu * n), 'vagas', 'CALC', 'conferir com a exigência legal', `${fN(vu, 1)} × ${n}`);
+    use('produto.pavimentos', 'Produto');
+  } else {
+    const pub = use('legal.area_publica_pct', 'Envelope legal', null, semLei('Áreas públicas do loteamento'));
+    const lmin = use('legal.lote_minimo', 'Envelope legal', null, semLei('Lote mínimo'));
+    if (nz(At)) Apriv = step('Produto', 'Área de lotes (vendável)', At * (1 - (pub || 0) / 100), 'm²', 'CALC', '', `${fN(At)} m² × (1 − ${fP(pub || 0)})`, true);
+    const am = use('lote.area_media', 'Produto');
+    if (nz(lmin) && nz(am) && am < lmin) pend.push({ forte: 1, t: `Lote médio (${fN(am)} m²) menor que o lote mínimo (${fN(lmin)} m²).` });
+    if (nz(Apriv) && nz(am)) n = step('Produto', 'Número de lotes', Math.floor(Apriv / am), 'lotes', 'CALC', '', `${fN(Apriv)} ÷ ${fN(am)} m², para baixo`, true);
+    Ac = 0;
+  }
+
+  // ---- receita
+  const met = V('receita.metodo').v;
+  let pm2 = null, vgv0 = null;
+  if (met === 'total') vgv0 = use('receita.vgv_total', 'Receita', 'VGV (informado)', 'VGV não informado.');
+  else {
+    if (met === 'comparaveis') {
+      const c = comps();
+      if (c.n) pm2 = step('Receita', `Preço/m² — mediana de ${c.n} comparáve${c.n > 1 ? 'is' : 'l'}`, c.med, 'R$/m²', 'MERCADO', 'tabela de comparáveis');
+      if (c.n < 3) pend.push({ forte: 1, t: `Comparáveis: ${c.n} com área e preço. Use pelo menos 3.` });
+    } else pm2 = use('receita.preco_m2', 'Receita', null, 'Preço por m² não informado.');
+    if (nz(pm2) && nz(Apriv)) vgv0 = step('Receita', 'VGV', pm2 * Apriv, 'R$', 'CALC', '', `${fR(pm2)}/m² × ${fN(Apriv)} m²`, true);
+  }
+  if (!nz(vgv0)) { pend.push({ forte: 1, t: 'VGV não calculado: faltam preço ou área.' }); vgv0 = 0; }
+  if (met === 'total' && nz(Apriv) && Apriv > 0 && vgv0) step('Receita', 'Preço/m² privativo implícito', vgv0 / Apriv, 'R$/m²', 'CALC', '', `${fR(vgv0)} ÷ ${fN(Apriv)} m²`);
+  const vgv = cen.vgv ? step('Receita', `VGV no cenário (${cen.vgv > 0 ? '+' : ''}${cen.vgv}%)`, vgv0 * (1 + cen.vgv / 100), 'R$', 'CALC', '', '', true) : vgv0;
+  const comP = use('receita.comissao_pct', 'Receita') || 0;
+  const comissao = step('Receita', 'Comissão de venda', vgv * comP / 100, 'R$', 'CALC', '', `${fR(vgv)} × ${fP(comP)}`);
+
+  // ---- custos
+  let obra0 = null;
+  if (V('custos.obra_fonte').v === 'orcamento') {
+    if (O) {
+      obra0 = step('Custos', 'Obra — orçamento ORSE com BDI', O.preco_total, 'R$', 'ORCAMENTO', `${O.projeto} · ORSE ${O.referencia_orse} · BDI ${fN(O.bdi_pct)}% · gerado em ${new Date(O.gerado_em).toLocaleDateString('pt-BR')}`, '', true);
+      if (O.pendencias?.erros) pend.push({ forte: 1, t: `O orçamento carregado tem ${O.pendencias.erros} erro(s): ver pendencias.txt.` });
+      if (!O.bdi_pct) pend.push({ forte: 1, t: 'O orçamento carregado está sem BDI (só custo direto).' });
+      if (!lote && nz(Ac) && O.areas?.construida && Math.abs(O.areas.construida - Ac) > 1) pend.push({ forte: 1, t: `Área do orçamento (${fN(O.areas.construida)} m²) diferente da área construída usada (${fN(Ac)} m²).` });
+    } else pend.push({ forte: 1, t: 'Custo da obra = orçamento, mas nenhum resumo.json foi carregado.' });
+  } else {
+    const cm2 = use('custos.custo_m2', 'Custos', null, 'Custo da obra: informe o custo paramétrico (R$/m²) ou carregue o orçamento.');
+    const base = lote ? At : Ac;
+    if (nz(cm2) && nz(base)) obra0 = step('Custos', lote ? 'Infraestrutura — paramétrico' : 'Obra — custo paramétrico', cm2 * base, 'R$', 'CALC', '', `${fR(cm2)}/m² × ${fN(base)} m²`, true);
+  }
+  const faltam = [];
+  if (!vgv0) faltam.push('VGV');
+  if (!obra0) faltam.push('custo da obra');
+  obra0 = obra0 || 0;
+  const obra = cen.custo ? step('Custos', `Obra no cenário (+${cen.custo}%)`, obra0 * (1 + cen.custo / 100), 'R$', 'CALC', '', '', true) : obra0;
+  const contP = use('custos.contingencia_pct', 'Custos') || 0, admP = use('custos.adm_pct', 'Custos') || 0;
+  const cont = step('Custos', 'Contingência', obra * contP / 100, 'R$', 'CALC', '', `${fR(obra)} × ${fP(contP)}`);
+  const adm = admP ? step('Custos', 'Administração', obra * admP / 100, 'R$', 'CALC', '', `${fR(obra)} × ${fP(admP)}`) : 0;
+  const proj = use('custos.projetos', 'Custos', null, 'Projetos e consultorias: informe o valor (0 se não houver).') || 0;
+  const legz = use('custos.legalizacao', 'Custos', null, 'Taxas e legalização: informe o valor (0 se não houver).') || 0;
+  const outros = use('custos.outros', 'Custos') || 0;
+  const outorga = outArea > 0 ? step('Custos', 'Outorga onerosa', outArea * (outRs || 0), 'R$', 'CALC', '', `${fN(outArea)} m² × ${fR(outRs || 0)}/m²`) : 0;
+  const mktP = use('custos.marketing_pct', 'Custos') || 0;
+  const mkt = step('Custos', 'Marketing e vendas', vgv * mktP / 100, 'R$', 'CALC', '', `${fR(vgv)} × ${fP(mktP)}`);
+  const custoTotal = step('Custos', 'Custo total (antes dos impostos)', custoTerreno + obra + cont + adm + proj + legz + outros + outorga + mkt + comissao, 'R$', 'CALC', '', 'terreno + obra + contingência + adm. + projetos + legalização + outorga + marketing + comissão + outros', true);
+
+  // ---- impostos
+  const regm = V('fin.regime').v;
+  const al = regm === 'nenhum' ? 0 : use('fin.aliquota', 'Impostos', `Alíquota (${REGIME[regm]})`, `Imposto (${REGIME[regm]}): informe a alíquota com a fonte (contador).`);
+  let imp = 0;
+  if (regm === 'PF') imp = step('Impostos', 'Imposto sobre o ganho de capital', Math.max(0, vgv - custoTotal) * (al || 0) / 100, 'R$', 'CALC', 'simplificado: base = VGV − custos comprovados', `(${fR(vgv)} − ${fR(custoTotal)}) × ${fP(al || 0)}`, true);
+  else if (regm !== 'nenhum') imp = step('Impostos', 'Impostos sobre a receita', vgv * (al || 0) / 100, 'R$', 'CALC', '', `${fR(vgv)} × ${fP(al || 0)}`, true);
+
+  // ---- resultado
+  const lucro = step('Resultado', 'Lucro líquido', vgv - custoTotal - imp, 'R$', 'CALC', '', 'VGV − custo total − impostos', true);
+  const margem = vgv ? lucro / vgv * 100 : null;
+  step('Resultado', 'Margem líquida sobre o VGV', margem, '%', 'CALC', '', 'lucro ÷ VGV', true);
+  const roi = custoTotal + imp ? lucro / (custoTotal + imp) * 100 : null;
+  step('Resultado', 'Retorno sobre o custo (ROI)', roi, '%', 'CALC', '', 'lucro ÷ (custo total + impostos)', true);
+
+  // ---- fluxo de caixa mensal
+  const Mp = Math.max(0, Math.round(use('tempo.meses_projeto', 'Prazos') || 0));
+  const Mo = Math.max(1, Math.round(use('tempo.meses_obra', 'Prazos') || 1));
+  const vi = Math.round(use('tempo.venda_inicio', 'Prazos') || 0);
+  const vm = Math.max(1, Math.round(use('tempo.venda_meses', 'Prazos') || 1));
+  const curva = V('tempo.curva').v;
+  const fim = Mp + Mo, vIni = Math.max(1, fim + vi + (cen.atraso || 0)), nU = Math.max(1, n || 1);
+  const N = Math.max(fim, vIni + vm) + 2;
+  const ent = Array(N + 1).fill(0), sai = Array(N + 1).fill(0);
+  sai[0] += custoTerreno;
+  const pm = Math.max(1, Mp);
+  for (let m = 1; m <= pm; m++) sai[m] += proj / pm;
+  sai[pm] += legz / 2 + outorga; sai[fim] += legz / 2; sai[1] += outros;
+  const F = x => curva === 'linear' ? x : x * x * (3 - 2 * x);
+  for (let i = 1; i <= Mo; i++) sai[Mp + i] += (obra + cont + adm) * (F(i / Mo) - F((i - 1) / Mo));
+  sai[vIni] += mkt;
+  let ultimo = vIni;
+  for (let u = 0; u < nU; u++) {
+    const m = vIni + Math.floor(u * vm / nU), r = vgv / nU; ultimo = m;
+    ent[m] += r; sai[m] += r * comP / 100;
+    if (regm === 'PF') sai[m + 1] += vgv ? imp * r / vgv : 0; // ganho de capital: pago no mês seguinte a cada venda
+    else if (regm !== 'nenhum') sai[m] += r * (al || 0) / 100;
+  }
+  const liq = ent.map((e, m) => e - sai[m]);
+  let a = 0; const acum = liq.map(v => (a += v));
+  const expo = Math.min(0, ...acum);
+  const iMin = acum.indexOf(Math.min(...acum));
+  let payback = null; for (let m = iMin; m <= N; m++) if (acum[m] >= 0 && m > 0) { payback = m; break; }
+  const tirM = tir(liq), tirA = nz(tirM) ? (Math.pow(1 + tirM, 12) - 1) * 100 : null;
+  const tma = use('fin.tma_aa', 'Financeiro') || 0, tmaM = Math.pow(1 + tma / 100, 1 / 12) - 1;
+  const vpl = liq.reduce((s, v, m) => s + v / Math.pow(1 + tmaM, m), 0);
+  step('Prazos', 'Fim da obra', fim, 'meses', 'CALC', '', `${Mp} + ${Mo}`);
+  step('Prazos', nU > 1 ? 'Vendas' : 'Venda', vIni, 'º mês', 'CALC', nU > 1 ? `até o ${ultimo}º mês, ${nU} unidades distribuídas` : '', `fim da obra ${vi >= 0 ? '+' : '−'} ${Math.abs(vi)}${cen.atraso ? ' + atraso ' + cen.atraso : ''}`);
+  step('Resultado', 'Exposição máxima de caixa', Math.abs(expo), 'R$', 'CALC', iMin ? `no mês ${iMin} (${mesLabel(iMin)})` : '', 'maior saldo negativo acumulado: o quanto o investidor precisa ter', true);
+  step('Resultado', 'TIR (taxa interna de retorno)', tirA, '% a.a.', 'CALC', nz(tirM) ? `${fP(tirM * 100, 2)} a.m.` : 'sem TIR (fluxo sem troca de sinal)', 'taxa que zera o fluxo mensal', true);
+  step('Resultado', `VPL a ${fP(tma)} a.a.`, vpl, 'R$', 'CALC', '', 'fluxo mensal trazido a valor presente pela TMA', true);
+  step('Resultado', 'Payback', payback, 'º mês', 'CALC', payback ? mesLabel(payback) : 'não se paga no período');
+  if (!lote && nz(Ac) && Ac > 0) step('Resultado', 'Custo da obra por m² construído', (obra + cont + adm) / Ac, 'R$/m²', 'CALC', '', 'obra + contingência + adm. ÷ área construída');
+  if (vgv) step('Resultado', 'Terreno sobre o VGV', custoTerreno / vgv * 100, '%', 'CALC', '', 'custo do terreno ÷ VGV');
+
+  return { P, pend, fluxo: { ent, sai, liq, acum }, ind: { vgv, custoTotal, imp, lucro, margem, roi, expo: Math.abs(expo), iMin, tirM, tirA, vpl, payback, prazo: ultimo + (regm === 'PF' ? 1 : 0), Ac, Apriv, n, obra: obra + cont + adm, custoTerreno, lote, faltam } };
+}
+function tir(f) {
+  // parte de 0% e anda na direção da raiz econômica: para cima se o fluxo dá lucro, para baixo se dá prejuízo
+  const npv = r => f.reduce((s, v, m) => s + v / Math.pow(1 + r, m), 0);
+  if (!f.some(v => v < 0) || !f.some(v => v > 0)) return null;
+  let lo = 0, a = npv(0);
+  if (a === 0) return 0;
+  const passo = a > 0 ? 0.002 : -0.002, limite = a > 0 ? 1.5 : -0.5;
+  for (let r = passo; a > 0 ? r <= limite : r >= limite; r += passo) {
+    const b = npv(r);
+    if (a * b <= 0) {
+      let x = lo, y = r, fx = a;
+      for (let i = 0; i < 100; i++) { const m = (x + y) / 2, c = npv(m); if (fx * c <= 0) y = m; else { x = m; fx = c; } }
+      return (x + y) / 2;
+    }
+    lo = r; a = b;
+  }
+  return null;
+}
+function cenarios() {
+  const dv = V('cen.vgv_pct').v || 0, dc = V('cen.custo_pct').v || 0, da = V('cen.atraso').v || 0;
+  const lista = [
+    ['Base', { vgv: 0, custo: 0, atraso: 0 }],
+    [`VGV −${fN(dv, 0)}%`, { vgv: -dv, custo: 0, atraso: 0 }],
+    [`Custo da obra +${fN(dc, 0)}%`, { vgv: 0, custo: dc, atraso: 0 }],
+    [`Venda ${fN(da, 0)} meses mais lenta`, { vgv: 0, custo: 0, atraso: da }],
+    ['Pessimista (os três juntos)', { vgv: -dv, custo: dc, atraso: da }],
+  ];
+  return lista.map(([nome, c]) => ({ nome, c, r: calc(c, false).ind }));
+}
+function pontoZero(campo, lim) {
+  const L = x => calc({ vgv: 0, custo: 0, atraso: 0, [campo]: x }, false).ind.lucro;
+  if (L(0) <= 0 || L(lim) > 0) return null;
+  let lo = 0, hi = lim;
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (L(m) > 0) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+
+// ======================= interface: entradas =======================
+function visivel(d) { return (!d.so || d.so.includes(tip())) && (!d.se || d.se()); }
+function linha(d) {
+  const c = S.campos[d.k] || {}, x = V(d.k);
+  let inp;
+  if (d.sel) inp = `<select data-k="${d.k}">${Object.entries(d.sel).map(([v, l]) => `<option value="${v}" ${(c.v || x.v) === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  else if (d.txt) inp = `<input data-k="${d.k}" class="${d.semFonte ? 'largo' : ''}" value="${esc(c.v ?? '')}" placeholder="${esc(d.ph || '')}">`;
+  else inp = `<input data-k="${d.k}" class="num" inputmode="decimal" value="${c.v != null && c.v !== '' ? fIn(c.v) : ''}" placeholder="${x.padrao && nz(x.v) ? fIn(x.v) + ' (padrão)' : ''}">`;
+  const fonte = d.semFonte ? '<span></span>' : `<input data-f="${d.k}" class="fonte" value="${esc(c.fonte || '')}" placeholder="${esc(d.t === 'LEI' ? (x.padrao && x.f ? x.f : 'lei / artigo (obrigatório)') : (d.fonteDef || (x.padrao ? 'premissa padrão' : 'fonte')))}" title="${esc(x.f || '')}">`;
+  return `<div class="row ${x.o === 'SEMFONTE' ? 'erro' : ''}" data-row="${d.k}"><label>${esc(d.l)}${d.ajuda ? `<small>${esc(d.ajuda)}</small>` : ''}</label>${inp}${d.txt && d.semFonte ? '' : `<span class="un">${esc(d.u)}</span>${fonte}`}<span class="bd">${d.semFonte ? '' : badge(x.o, x.padrao)}</span></div>`;
+}
+function tabelaComparaveis() {
+  const c = comps();
+  return `<div class="comp"><p class="muted" style="margin:10px 0 4px">Comparáveis (imóveis parecidos à venda ou vendidos). O preço/m² usado é a mediana.</p>
+  <table><thead><tr><th>Imóvel / endereço</th><th class="n">Área priv. m²</th><th class="n">Preço R$</th><th class="n">R$/m²</th><th>Fonte (anúncio, corretor)</th><th>Data</th><th></th></tr></thead><tbody>
+  ${S.comparaveis.map((r, i) => `<tr>${['desc', 'area', 'preco'].map(f => `<td><input data-ci="${i}" data-cf="${f}" value="${esc(f === 'desc' ? r[f] || '' : r[f] != null ? fIn(r[f]) : '')}" ${f !== 'desc' ? 'style="text-align:right"' : ''}></td>`).join('')}
+    <td class="n">${nz(r.area) && r.area > 0 && nz(r.preco) ? fR(r.preco / r.area) : '—'}</td>
+    <td><input data-ci="${i}" data-cf="fonte" value="${esc(r.fonte || '')}"></td><td><input data-ci="${i}" data-cf="data" value="${esc(r.data || '')}" placeholder="AAAA-MM"></td>
+    <td><button data-crm="${i}" title="remover">×</button></td></tr>`).join('')}
+  </tbody></table><p><button id="cAdd">+ comparável</button> <span class="muted">Mediana: <b>${c.n ? fR(c.med) + '/m²' : '—'}</b> (${c.n} válidos)</span></p></div>`;
+}
+function desenhaForm() {
+  $('#form').innerHTML = SECOES.map(([s, titulo, sub]) => {
+    const rows = CAMPOS.filter(c => c[0] === s).map(c => FD[c[1]]).filter(visivel).map(linha).join('');
+    let extra = '';
+    if (s === 'receita' && V('receita.metodo').v === 'comparaveis') extra = tabelaComparaveis();
+    if (s === 'custos') extra = S.orcamento ? `<p class="muted" style="margin:8px 0 0">Orçamento carregado: <b>${esc(S.orcamento.projeto)}</b> · ${fR(S.orcamento.preco_total)} · ORSE ${esc(S.orcamento.referencia_orse)} <button id="oRm">remover</button></p>` : `<p class="muted" style="margin:8px 0 0">Sem orçamento carregado. Use “Carregar orçamento” no topo (arquivo <code>orcamento\\saida\\resumo.json</code>).</p>`;
+    if (s === 'legal') extra = `<p class="muted" style="margin:8px 0 0">Em condomínio fechado valem também a convenção e o regulamento de obras do condomínio: cite-os na fonte quando forem mais restritivos.</p>`;
+    return `<section class="card"><h2>${titulo}${sub ? `<small>${sub}</small>` : ''}</h2>${rows}${extra}</section>`;
+  }).join('') + `<div class="leg">${Object.entries(ORIGEM).map(([k, v]) => `<span>${badge(k)} ${({ LEI: 'lei, com artigo', PREMISSA: 'premissa a validar', MERCADO: 'pesquisa de mercado', ORCAMENTO: 'orçamento ORSE', ENTRADA: 'dado do projeto/terreno', CALC: 'calculado', SEMFONTE: 'ignorado: falta fonte' })[k]}</span>`).join('')}</div>`;
+}
+const ESTRUTURAIS = ['proj.tipologia', 'receita.metodo', 'custos.obra_fonte', 'fin.regime'];
+document.addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.k) {
+    const d = FD[el.dataset.k], c = S.campos[d.k] || (S.campos[d.k] = {});
+    c.v = d.sel || d.txt ? el.value.trim() : parseBR(el.value);
+    if (c.v === '' || c.v === null) delete c.v;
+    if (!d.sel && !d.txt && el.value.trim() && c.v == null) alert('Número inválido: ' + el.value);
+  } else if (el.dataset.f) {
+    const c = S.campos[el.dataset.f] || (S.campos[el.dataset.f] = {}); c.fonte = el.value.trim();
+  } else if (el.dataset.ci != null) {
+    const r = S.comparaveis[+el.dataset.ci], f = el.dataset.cf;
+    r[f] = ['area', 'preco'].includes(f) ? parseBR(el.value) : el.value.trim();
+  } else return;
+  grava();
+  if (ESTRUTURAIS.includes(el.dataset.k) || el.dataset.ci != null) desenhaForm(); else atualizaForm();
+  desenhaSaidas();
+});
+document.addEventListener('click', e => {
+  const el = e.target;
+  if (el.id === 'cAdd') { S.comparaveis.push({}); grava(); desenhaForm(); desenhaSaidas(); }
+  else if (el.dataset.crm != null) { S.comparaveis.splice(+el.dataset.crm, 1); grava(); desenhaForm(); desenhaSaidas(); }
+  else if (el.id === 'oRm') { if (confirm('Remover o orçamento carregado?')) { S.orcamento = null; grava(); desenhaForm(); desenhaSaidas(); } }
+});
+function atualizaForm() { // atualiza selos e marcações sem redesenhar (mantém o cursor)
+  for (const row of document.querySelectorAll('[data-row]')) {
+    const d = FD[row.dataset.row], x = V(d.k);
+    row.classList.toggle('erro', x.o === 'SEMFONTE');
+    if (!d.semFonte) row.querySelector('.bd').innerHTML = badge(x.o, x.padrao);
+    const inp = row.querySelector('input.num');
+    if (inp) inp.placeholder = x.padrao && nz(x.v) ? fIn(x.v) + ' (padrão)' : '';
+  }
+}
+
+// ======================= interface: saídas =======================
+function kpis(I) {
+  const aviso = I.faltam?.length ? `<div class="aviso" style="grid-column:1/-1;margin:0"><b>Faltam dados essenciais: ${I.faltam.join(' e ')}.</b> Os indicadores abaixo ainda não valem.</div>` : '';
+  const k = [['VGV', fR(I.vgv)], ['Custo total + impostos', fR(I.custoTotal + I.imp)], ['Lucro líquido', fR(I.lucro), I.lucro < 0], ['Margem s/ VGV', fP(I.margem), I.margem < 0],
+    ['ROI', fP(I.roi), I.roi < 0], ['TIR', nz(I.tirA) ? fP(I.tirA) + ' a.a.' : '—'], ['Exposição máxima', fR(I.expo)], ['Prazo total', I.prazo + ' meses']];
+  return aviso + k.map(([l, v, neg]) => `<div class="kpi" style="${aviso ? 'opacity:.45' : ''}"><small>${l}</small><b class="${neg ? 'neg' : ''}">${v}</b></div>`).join('');
+}
+function listaPend(pend) {
+  const fortes = pend.filter(p => p.forte), prem = pend.filter(p => p.premissa), outros = pend.filter(p => !p.forte && !p.premissa);
+  const li = p => `<li class="${p.forte ? 'forte' : ''}">${esc(p.t)}</li>`;
+  return (fortes.length + outros.length ? fortes.map(li).join('') + outros.map(li).join('') : '<li>Nenhuma pendência de dado.</li>') +
+    (prem.length ? `<li><details><summary>${prem.length} premissa(s) padrão ainda não validada(s)</summary><ul>${prem.map(li).join('')}</ul></details></li>` : '');
+}
+function graficoFluxo(F) {
+  const W = 900, H = 230, pad = 46, n = F.liq.length;
+  const max = Math.max(...F.acum, ...F.liq, 0), min = Math.min(...F.acum, ...F.liq, 0), esc_ = v => H - 20 - (v - min) / ((max - min) || 1) * (H - 40);
+  const bw = (W - pad - 10) / n, x = i => pad + i * bw;
+  const barras = F.liq.map((v, i) => `<rect x="${x(i) + 1}" y="${Math.min(esc_(v), esc_(0))}" width="${Math.max(1, bw - 2)}" height="${Math.abs(esc_(v) - esc_(0))}" fill="${v >= 0 ? '#12b76a' : '#f97066'}" opacity=".75"><title>${mesLabel(i)}: ${fR(v)}</title></rect>`).join('');
+  const linhaA = F.acum.map((v, i) => `${i ? 'L' : 'M'}${(x(i) + bw / 2).toFixed(1)},${esc_(v).toFixed(1)}`).join('');
+  const ticks = [min, 0, max].map(v => `<text x="${pad - 6}" y="${esc_(v) + 4}" text-anchor="end" font-size="10" fill="#667085">${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} mil</text>`).join('');
+  const meses = F.liq.map((_, i) => i % Math.ceil(n / 12) === 0 ? `<text x="${x(i) + bw / 2}" y="${H - 4}" text-anchor="middle" font-size="10" fill="#667085">${mesLabel(i)}</text>` : '').join('');
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto"><line x1="${pad}" x2="${W - 10}" y1="${esc_(0)}" y2="${esc_(0)}" stroke="#98a2b3"/>${barras}<path d="${linhaA}" fill="none" stroke="#1f3b57" stroke-width="2"/>${ticks}${meses}</svg>
+  <div class="leg"><span><span style="color:#12b76a">■</span>/<span style="color:#f97066">■</span> saldo do mês</span><span><span style="color:#1f3b57">━</span> saldo acumulado</span></div>`;
+}
+function desenhaSaidas() {
+  const R = calc();
+  $('#kpis').innerHTML = kpis(R.ind);
+  $('#pend').innerHTML = listaPend(R.pend);
+  if (!$('#relatorio').hidden) desenhaRelatorio(R);
+}
+function desenhaRelatorio(R = calc()) {
+  const I = R.ind, cs = cenarios();
+  const dv = V('cen.vgv_pct').v || 0, dc = V('cen.custo_pct').v || 0;
+  const zV = pontoZero('vgv', -100), zC = pontoZero('custo', 1000);
+  const ORDEM = ['Terreno', 'Envelope legal', 'Produto', 'Receita', 'Custos', 'Impostos', 'Prazos', 'Financeiro', 'Resultado'];
+  const blocos = [...new Set(R.P.map(p => p.bloco))].sort((a, b) => ORDEM.indexOf(a) - ORDEM.indexOf(b));
+  const passo = blocos.map(b => `<tr class="bloco"><td colspan="3">${b}</td></tr>` + R.P.filter(p => p.bloco === b).map(p =>
+    `<tr class="${p.chave ? 'chave' : ''}"><td>${esc(p.desc)}${p.form ? `<span class="f">${esc(p.form)}</span>` : ''}</td><td class="n">${fmtUn(p.valor, p.un)}</td><td>${badge(p.o)}${p.f ? `<span class="f">${esc(p.f)}</span>` : ''}</td></tr>`).join('')).join('');
+  const vs = [-20, -10, 0, 10], cs2 = [-10, 0, 10, 20];
+  const cor = m => !nz(m) ? '#fff' : m < 0 ? '#fee4e2' : m < 10 ? '#fef0c7' : m < 20 ? '#ecfdf3' : '#d1fadf';
+  const matriz = `<table class="mat"><tr><th>Custo da obra ↓ · VGV →</th>${vs.map(v => `<th class="n">${v > 0 ? '+' : ''}${v}%</th>`).join('')}</tr>` +
+    cs2.map(c => `<tr><th>${c > 0 ? '+' : ''}${c}%</th>${vs.map(v => { const m = calc({ vgv: v, custo: c, atraso: 0 }, false).ind.margem; return `<td style="background:${cor(m)}">${fP(m)}</td>`; }).join('')}</tr>`).join('') + '</table>';
+  const F = R.fluxo;
+  const tabFluxo = `<table><tr><th>Mês</th><th class="n">Entradas</th><th class="n">Saídas</th><th class="n">Saldo do mês</th><th class="n">Acumulado</th></tr>` +
+    F.liq.map((v, m) => (F.ent[m] || F.sai[m]) ? `<tr><td>${m} · ${mesLabel(m)}</td><td class="n">${fR(F.ent[m])}</td><td class="n">${fR(F.sai[m])}</td><td class="n">${fR(v)}</td><td class="n">${fR(F.acum[m])}</td></tr>` : '').join('') + '</table>';
+  const O = S.orcamento;
+  const etapas = O?.por_etapa ? `<section class="card"><h2>Orçamento da obra por etapa <small>custo direto, ORSE ${esc(O.referencia_orse)}, antes do BDI</small></h2><table><tr><th>Etapa</th><th class="n">Custo direto</th><th class="n">%</th></tr>${Object.entries(O.por_etapa).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="n">${fR(v)}</td><td class="n">${fP(v / O.custo_direto * 100)}</td></tr>`).join('')}<tr class="chave"><td>Custo direto</td><td class="n">${fR(O.custo_direto)}</td><td></td></tr><tr><td>BDI ${fN(O.bdi_pct)}%</td><td class="n">${fR(O.preco_total - O.custo_direto)}</td><td></td></tr><tr class="chave"><td>Preço da obra</td><td class="n">${fR(O.preco_total)}</td><td></td></tr></table></section>` : '';
+  const fortes = R.pend.filter(p => p.forte);
+  $('#relatorio').innerHTML = `
+  <div class="capa"><div><div class="muted">Estudo de viabilidade · ${esc(TIPOS[tip()])}</div><h2>${esc(V('proj.nome').v || 'Estudo sem nome')}</h2><div>${esc(V('proj.local').v || '')}</div></div>
+  <div style="text-align:right" class="muted">${V('proj.investidores').v ? 'Investidores: ' + esc(V('proj.investidores').v) + '<br>' : ''}Data-base: ${esc(V('proj.data').v || new Date().toISOString().slice(0, 7))}<br>Estúdio Gecê — arquitetura e urbanismo</div></div>
+  ${fortes.length ? `<div class="aviso"><b>Estudo com ${fortes.length} pendência(s) de dado.</b> Os números abaixo ainda não são conclusivos. Ver lista ao final.</div>` : ''}
+  <section class="card"><h2>Resultado</h2><div class="kpis">${kpis(I)}</div>
+  <p>${zV != null ? `O VGV pode cair até <b>${fP(-zV)}</b> antes de o lucro zerar. ` : ''}${zC != null ? `O custo da obra pode subir até <b>${fP(zC)}</b> antes de o lucro zerar.` : ''}</p></section>
+  <section class="card"><h2>Como chegamos ao resultado <small>cada número com a sua origem</small></h2><table><tr><th>Etapa</th><th class="n">Valor</th><th>Origem e fonte</th></tr>${passo}</table></section>
+  <section class="card"><h2>Cenários</h2><table><tr><th>Cenário</th><th class="n">VGV</th><th class="n">Custo + impostos</th><th class="n">Lucro</th><th class="n">Margem</th><th class="n">TIR a.a.</th><th class="n">Exposição máx.</th><th class="n">Prazo</th></tr>
+  ${cs.map(({ nome, r }) => `<tr><td>${nome}</td><td class="n">${fR(r.vgv)}</td><td class="n">${fR(r.custoTotal + r.imp)}</td><td class="n" style="${r.lucro < 0 ? 'color:var(--neg)' : ''}">${fR(r.lucro)}</td><td class="n">${fP(r.margem)}</td><td class="n">${fP(r.tirA)}</td><td class="n">${fR(r.expo)}</td><td class="n">${r.prazo} m</td></tr>`).join('')}</table>
+  <p class="muted">Margem líquida conforme variação do VGV e do custo da obra:</p>${matriz}</section>
+  ${etapas}
+  <section class="card"><h2>Fluxo de caixa <small>mensal, sem financiamento</small></h2>${graficoFluxo(F)}<details><summary>Ver tabela mês a mês</summary>${tabFluxo}</details></section>
+  <section class="card"><h2>Pendências e premissas a validar</h2><ul class="pend">${listaPend(R.pend)}</ul>
+  <p class="muted">Estudo preliminar. Não substitui orçamento executivo, consulta jurídica sobre a legislação nem orientação contábil sobre impostos. Simplificações: venda recebida à vista; sem financiamento; imposto de pessoa física calculado sobre VGV menos custos comprovados.</p></section>`;
+}
+
+// ======================= botões =======================
+const baixar = (nome, texto) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: 'application/json' })); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+const lerArquivo = (inp, fn) => inp.addEventListener('change', () => { const f = inp.files[0]; if (!f) return; f.text().then(t => { try { fn(JSON.parse(t.replace(/^﻿/, ''))); } catch (e) { alert('Arquivo inválido: ' + e.message); } inp.value = ''; }); });
+lerArquivo($('#fOrc'), j => {
+  if (!nz(j.preco_total)) return alert('Esse arquivo não parece um resumo.json do orcamento.mjs.');
+  S.orcamento = (({ projeto, gerado_em, referencia_orse, custo_direto, bdi_pct, preco_total, areas, custo_m2_construido, por_etapa, pendencias }) => ({ projeto, gerado_em, referencia_orse, custo_direto, bdi_pct, preco_total, areas, custo_m2_construido, por_etapa, pendencias }))(j);
+  grava(); desenhaForm(); desenhaSaidas();
+});
+lerArquivo($('#fAbrir'), j => { if (!j.campos) return alert('Esse arquivo não é um estudo de viabilidade.'); S = { ...novo(), ...j }; grava(); desenhaForm(); desenhaSaidas(); });
+$('#bSalvar').onclick = () => baixar(`viabilidade_${(V('proj.nome').v || 'estudo').replace(/[^\w\-]+/g, '_').slice(0, 40)}.json`, JSON.stringify(S, null, 2));
+$('#bNovo').onclick = () => { if (confirm('Começar um estudo novo? Salve o atual antes, se precisar.')) { S = novo(); grava(); desenhaForm(); desenhaSaidas(); } };
+$('#bImprimir').onclick = () => { mostra('R'); setTimeout(() => print(), 50); };
+function mostra(q) { $('#entradas').hidden = q !== 'E'; $('#relatorio').hidden = q !== 'R'; $('#kpis').hidden = q === 'R'; $('#tabE').classList.toggle('on', q === 'E'); $('#tabR').classList.toggle('on', q === 'R'); if (q === 'R') desenhaRelatorio(); }
+$('#tabE').onclick = () => mostra('E'); $('#tabR').onclick = () => mostra('R');
+function $(s) { return document.querySelector(s); }
+desenhaForm(); desenhaSaidas();
+</script>
+</body>
+</html>
