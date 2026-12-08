@@ -5,6 +5,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Viabilidade — Estúdio Gecê</title>
+<link rel="icon" type="image/svg+xml" href="/assets/img/selo-fullcolor.svg">
+<meta name="theme-color" content="#561624">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&display=swap" rel="stylesheet">
 <!--
   Ferramenta de viabilidade do Estúdio Gecê (própria; o MVV da MENTUM foi só referência).
   Cadeia: terreno → envelope legal → área construída → área privativa → unidades → VGV → custo → lucro, margem, retorno.
@@ -12,33 +17,39 @@
   Regra: parâmetro legal sem fonte (lei/artigo) NÃO entra no cálculo.
 -->
 <style>
-:root{--tx:#1d1f23;--mut:#667085;--ln:#e4e7ec;--bg:#f6f7f9;--card:#fff;--ac:#1f3b57;--neg:#b42318;--pos:#067647;
---LEI:#6941c6;--PREMISSA:#b54708;--MERCADO:#175cd3;--ORCAMENTO:#067647;--ENTRADA:#475467;--CALC:#98a2b3;--SEMFONTE:#b42318}
+:root{--tx:#211013;--mut:#8a7a7d;--ln:#e8e0e1;--bg:#FAF7F4;--card:#fff;--ac:#561624;--ac2:#7a2438;--neg:#a13b3b;--pos:#3f6b4f;
+--LEI:#7a2438;--PREMISSA:#b3762c;--MERCADO:#3d6b8a;--ORCAMENTO:#3f6b4f;--ENTRADA:#6b5a5d;--CALC:#b5a8aa;--SEMFONTE:#a13b3b}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--tx);background:var(--bg)}
-header{background:var(--card);border-bottom:1px solid var(--ln);padding:10px 24px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
-header h1{font-size:15px;margin:0 12px 0 0;font-weight:600}
+body{margin:0;font:14px/1.5 "DM Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--tx);background:var(--bg)}
+header{background:var(--ac);color:#fff;padding:12px 24px;box-shadow:0 10px 30px -22px rgba(86,22,36,.8);display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+header h1{font-size:13px;margin:0 14px 0 0;font-weight:700;letter-spacing:.12em;text-transform:uppercase;display:flex;align-items:center;gap:10px;line-height:1.1}
+header h1 span{display:block;font-weight:400;letter-spacing:.02em;text-transform:none;font-size:12px;opacity:.75}
+header .selo{width:20px;height:38px}
+header button,header .bt{background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}
+header button:hover,header .bt:hover{border-color:#fff;background:rgba(255,255,255,.08)}
+header button.on{background:#fff;color:var(--ac);border-color:#fff}
 header .esp{flex:1}
-button,.bt{font:inherit;border:1px solid var(--ln);background:#fff;border-radius:6px;padding:5px 10px;cursor:pointer;color:var(--tx)}
-button:hover,.bt:hover{border-color:#98a2b3}
+button,.bt{font:inherit;font-weight:500;border:1px solid var(--ln);background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;color:var(--tx)}
+button:hover,.bt:hover{border-color:var(--ac2)}
 button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 .bt input{display:none}
 main{max-width:1240px;margin:0 auto;padding:16px 24px 60px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
-.kpi{background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:10px 12px}
+.kpi{background:var(--card);border:1px solid var(--ln);border-top:3px solid var(--ac);border-radius:10px;padding:10px 14px;box-shadow:0 18px 40px -30px rgba(86,22,36,.45)}
 .kpi small{display:block;color:var(--mut);font-size:12px}
-.kpi b{font-size:18px;font-variant-numeric:tabular-nums;font-weight:600}
+.kpi b{font-size:19px;color:var(--ac);font-variant-numeric:tabular-nums;font-weight:600}
 .kpi b.neg{color:var(--neg)}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:start}
 @media(max-width:980px){.grid{grid-template-columns:1fr}}
-section.card{background:var(--card);border:1px solid var(--ln);border-radius:8px;padding:14px 16px;margin-bottom:14px}
-section.card h2{font-size:14px;margin:0 0 10px;font-weight:600;display:flex;gap:8px;align-items:baseline}
+section.card{background:var(--card);border:1px solid var(--ln);border-radius:10px;box-shadow:0 18px 40px -32px rgba(86,22,36,.45);padding:14px 16px;margin-bottom:14px}
+section.card h2{font-size:14px;margin:0 0 10px;font-weight:700;color:var(--ac);display:flex;gap:8px;align-items:baseline}
 section.card h2 small{color:var(--mut);font-weight:400;font-size:12px}
-.row{display:grid;grid-template-columns:minmax(170px,1.3fr) 130px 62px minmax(120px,1.4fr) 92px;gap:8px;align-items:center;padding:4px 0;border-top:1px solid #f2f4f7}
+.row{display:grid;grid-template-columns:minmax(170px,1.3fr) 130px 62px minmax(120px,1.4fr) 92px;gap:8px;align-items:center;padding:4px 0;border-top:1px solid #f3eeee}
 .row:first-of-type{border-top:0}
 .row label small{display:block;color:var(--mut);font-size:11.5px}
-.row input,.row select{width:100%;font:inherit;padding:4px 6px;border:1px solid var(--ln);border-radius:5px;background:#fff}
+.row input,.row select{width:100%;font:inherit;padding:5px 7px;border:1px solid var(--ln);border-radius:6px;background:#fff}
+.row input:focus,.row select:focus,.comp input:focus{outline:2px solid rgba(86,22,36,.25);border-color:var(--ac)}
 .row .largo{grid-column:span 3}
 .row input.num{text-align:right;font-variant-numeric:tabular-nums}
 .row input.fonte{font-size:12px;color:var(--mut)}
@@ -54,7 +65,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{padding:5px 8px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:top}
 th{font-weight:600;color:var(--mut);font-size:12px}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-tr.bloco td{background:#f9fafb;font-weight:600;color:var(--ac);padding-top:10px}
+tr.bloco td{background:#f6efef;font-weight:600;color:var(--ac);padding-top:10px}
 tr.chave td{font-weight:600}
 td .f{display:block;color:var(--mut);font-size:12px}
 .comp input{width:100%;font:inherit;font-size:12.5px;padding:3px 5px;border:1px solid var(--ln);border-radius:4px}
@@ -62,9 +73,12 @@ td .f{display:block;color:var(--mut);font-size:12px}
 .mat td{text-align:center;font-variant-numeric:tabular-nums}
 .leg{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--mut);margin:6px 0}
 .muted{color:var(--mut)}
-.aviso{background:#fffaeb;border:1px solid #fedf89;border-radius:6px;padding:8px 10px;font-size:13px;margin-bottom:10px}
-#relatorio .capa{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;border-bottom:2px solid var(--ac);padding-bottom:8px;margin-bottom:14px}
-#relatorio .capa h2{font-size:20px;margin:0}
+.aviso{background:#fbf3e6;border:1px solid #ecd3a8;border-radius:6px;padding:8px 10px;font-size:13px;margin-bottom:10px}
+#relatorio .capa{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;border-bottom:3px solid var(--ac);padding-bottom:8px;margin-bottom:14px}
+#relatorio .capa h2{font-size:22px;margin:2px 0;color:var(--ac)}
+#relatorio .marca{display:flex;align-items:center;gap:10px;color:var(--ac);text-align:right}
+#relatorio .marca .selo{width:22px;height:42px}
+#relatorio .marca b{display:block;letter-spacing:.12em;font-size:12px}
 details summary{cursor:pointer;color:var(--ac);margin:6px 0}
 @media print{
   header,.noprint{display:none!important}
@@ -76,14 +90,14 @@ details summary{cursor:pointer;color:var(--ac);margin:6px 0}
   details>*{display:block}
   .b{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
-header .voltar{color:inherit;text-decoration:none;opacity:.75;margin-right:8px;font-size:.9em}header .voltar:hover{opacity:1}
+header .voltar{color:#fff;text-decoration:none;opacity:.8;font-size:13px;margin-right:4px}header .voltar:hover{opacity:1}
 @media print{header .voltar{display:none}}
 </style>
 </head>
 <body>
 <header>
   <a href="/admin/#/dashboard" class="voltar" title="Voltar ao painel">← Painel</a>
-  <h1>Viabilidade · Estúdio Gecê</h1>
+  <h1><svg class="selo" viewBox="280 40 520 1000" fill="currentColor" aria-hidden="true"><path d="M667.69,300.61s-.05-.06-.05-.06c.26.42.17.26.05.06Z"/><path d="M667.65,300.55h.01c-.14-.23-.29-.47-.01,0Z"/><path d="M540.16,306.86c-25.75,0-46.51,6.7-62.28,20.1-15.76,13.4-23.65,32.99-23.65,58.73s7.88,45.33,23.65,58.73c15.77,13.4,36.52,20.1,62.28,20.1s46.24-6.7,61.49-20.1c15.24-13.4,22.86-32.97,22.86-58.73s-7.62-45.33-22.86-58.73c-15.25-13.4-35.75-20.1-61.49-20.1Z"/><path d="M667.66,300.55s.02.04.03.06c.96,1.2,30.32,38.11,29.35,85.08-.54,26.28-6.18,50.19-18.52,71.73-12.36,21.56-30.23,38.63-53.61,51.24-23.39,12.61-51.63,18.92-84.74,18.92-21.05,0-40.09-2.47-57.13-7.41l-36.46,33.78c1.24.8,2.51,1.62,3.72,2.4,5.25,3.43,12.34,6.44,21.28,9.07,2.68.79,5.64,1.56,8.89,2.3,14.99,3.43,30.36,5,45.74,5.07,2.83.01,5.51,0,7.65-.04,1.06-.02,2.05-.04,2.91-.04,33.11,0,61.35,6.44,84.74,19.31,23.38,12.88,41.25,29.96,53.61,51.24,12.34,21.28,18.52,45.33,18.52,72.13s-6.18,50.19-18.52,71.73c-12.36,21.56-30.23,38.63-53.61,51.24-23.39,12.61-51.63,18.92-84.74,18.92s-62.15-6.31-85.53-18.92c-23.39-12.61-41.26-29.68-53.61-51.24-7.39-12.89-12.55-26.63-15.52-41.22h73.36c3.89,11.33,10.23,20.73,19.02,28.21,15.77,13.4,36.52,20.1,62.28,20.1s46.24-6.7,61.49-20.1c15.24-13.4,22.86-32.97,22.86-58.73s-7.63-45.33-22.86-58.73c-15.25-13.4-35.75-20.1-61.49-20.1s-46.51,6.7-62.28,20.1c-8.59,7.3-14.82,16.45-18.73,27.42h-73.58c2.98-14.58,8.11-28.19,15.45-40.82,6.4-11.04,14.36-20.92,23.81-29.69-17.71-6.64-33.2-13.12-36.17-15.05-9.73-6.31-18.01-12.87-24.83-19.71v-18.13l68.02-70.06c-11.02-9.55-20.19-20.59-27.42-33.21-12.35-21.54-18.52-45.45-18.52-71.73s6.17-50.85,18.52-72.13c12.34-21.28,30.35-38.36,54-51.24,23.65-12.87,44.21-19.32,85.14-19.32l245.28.3c-28.67-108.75-127.69-188.95-245.45-188.95h0c-140.19,0-253.83,113.64-253.83,253.83v463.61c0,140.19,113.64,253.83,253.83,253.83h0c140.19,0,253.83-113.64,253.83-253.83v-463.61c0-2.68-.06-5.35-.14-8.01l-126.04.37Z"/></svg><div>Estúdio Gecê<span>Viabilidade</span></div></h1>
   <button id="tabE" class="on">Entradas</button>
   <button id="tabR">Relatório do investidor</button>
   <span class="esp"></span>
@@ -569,12 +583,12 @@ function graficoFluxo(F) {
   const W = 900, H = 230, pad = 46, n = F.liq.length;
   const max = Math.max(...F.acum, ...F.liq, 0), min = Math.min(...F.acum, ...F.liq, 0), esc_ = v => H - 20 - (v - min) / ((max - min) || 1) * (H - 40);
   const bw = (W - pad - 10) / n, x = i => pad + i * bw;
-  const barras = F.liq.map((v, i) => `<rect x="${x(i) + 1}" y="${Math.min(esc_(v), esc_(0))}" width="${Math.max(1, bw - 2)}" height="${Math.abs(esc_(v) - esc_(0))}" fill="${v >= 0 ? '#12b76a' : '#f97066'}" opacity=".75"><title>${mesLabel(i)}: ${fR(v)}</title></rect>`).join('');
+  const barras = F.liq.map((v, i) => `<rect x="${x(i) + 1}" y="${Math.min(esc_(v), esc_(0))}" width="${Math.max(1, bw - 2)}" height="${Math.abs(esc_(v) - esc_(0))}" fill="${v >= 0 ? '#3f6b4f' : '#a13b3b'}" opacity=".75"><title>${mesLabel(i)}: ${fR(v)}</title></rect>`).join('');
   const linhaA = F.acum.map((v, i) => `${i ? 'L' : 'M'}${(x(i) + bw / 2).toFixed(1)},${esc_(v).toFixed(1)}`).join('');
   const ticks = [min, 0, max].map(v => `<text x="${pad - 6}" y="${esc_(v) + 4}" text-anchor="end" font-size="10" fill="#667085">${(v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} mil</text>`).join('');
   const meses = F.liq.map((_, i) => i % Math.ceil(n / 12) === 0 ? `<text x="${x(i) + bw / 2}" y="${H - 4}" text-anchor="middle" font-size="10" fill="#667085">${mesLabel(i)}</text>` : '').join('');
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto"><line x1="${pad}" x2="${W - 10}" y1="${esc_(0)}" y2="${esc_(0)}" stroke="#98a2b3"/>${barras}<path d="${linhaA}" fill="none" stroke="#1f3b57" stroke-width="2"/>${ticks}${meses}</svg>
-  <div class="leg"><span><span style="color:#12b76a">■</span>/<span style="color:#f97066">■</span> saldo do mês</span><span><span style="color:#1f3b57">━</span> saldo acumulado</span></div>`;
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto"><line x1="${pad}" x2="${W - 10}" y1="${esc_(0)}" y2="${esc_(0)}" stroke="#b5a8aa"/>${barras}<path d="${linhaA}" fill="none" stroke="#561624" stroke-width="2"/>${ticks}${meses}</svg>
+  <div class="leg"><span><span style="color:#3f6b4f">■</span>/<span style="color:#a13b3b">■</span> saldo do mês</span><span><span style="color:#561624">━</span> saldo acumulado</span></div>`;
 }
 function desenhaSaidas() {
   const R = calc();
@@ -602,7 +616,7 @@ function desenhaRelatorio(R = calc()) {
   const fortes = R.pend.filter(p => p.forte);
   $('#relatorio').innerHTML = `
   <div class="capa"><div><div class="muted">Estudo de viabilidade · ${esc(TIPOS[tip()])}</div><h2>${esc(V('proj.nome').v || 'Estudo sem nome')}</h2><div>${esc(V('proj.local').v || '')}</div></div>
-  <div style="text-align:right" class="muted">${V('proj.investidores').v ? 'Investidores: ' + esc(V('proj.investidores').v) + '<br>' : ''}Data-base: ${esc(V('proj.data').v || new Date().toISOString().slice(0, 7))}<br>Estúdio Gecê — arquitetura e urbanismo</div></div>
+  <div class="marca"><div><b>ESTÚDIO GECÊ</b><span class="muted">arquitetura e urbanismo</span><br><span class="muted">${V('proj.investidores').v ? 'Investidores: ' + esc(V('proj.investidores').v) + ' · ' : ''}Data-base: ${esc(V('proj.data').v || new Date().toISOString().slice(0, 7))}</span></div><svg class="selo" viewBox="280 40 520 1000" fill="currentColor" aria-hidden="true"><path d="M667.69,300.61s-.05-.06-.05-.06c.26.42.17.26.05.06Z"/><path d="M667.65,300.55h.01c-.14-.23-.29-.47-.01,0Z"/><path d="M540.16,306.86c-25.75,0-46.51,6.7-62.28,20.1-15.76,13.4-23.65,32.99-23.65,58.73s7.88,45.33,23.65,58.73c15.77,13.4,36.52,20.1,62.28,20.1s46.24-6.7,61.49-20.1c15.24-13.4,22.86-32.97,22.86-58.73s-7.62-45.33-22.86-58.73c-15.25-13.4-35.75-20.1-61.49-20.1Z"/><path d="M667.66,300.55s.02.04.03.06c.96,1.2,30.32,38.11,29.35,85.08-.54,26.28-6.18,50.19-18.52,71.73-12.36,21.56-30.23,38.63-53.61,51.24-23.39,12.61-51.63,18.92-84.74,18.92-21.05,0-40.09-2.47-57.13-7.41l-36.46,33.78c1.24.8,2.51,1.62,3.72,2.4,5.25,3.43,12.34,6.44,21.28,9.07,2.68.79,5.64,1.56,8.89,2.3,14.99,3.43,30.36,5,45.74,5.07,2.83.01,5.51,0,7.65-.04,1.06-.02,2.05-.04,2.91-.04,33.11,0,61.35,6.44,84.74,19.31,23.38,12.88,41.25,29.96,53.61,51.24,12.34,21.28,18.52,45.33,18.52,72.13s-6.18,50.19-18.52,71.73c-12.36,21.56-30.23,38.63-53.61,51.24-23.39,12.61-51.63,18.92-84.74,18.92s-62.15-6.31-85.53-18.92c-23.39-12.61-41.26-29.68-53.61-51.24-7.39-12.89-12.55-26.63-15.52-41.22h73.36c3.89,11.33,10.23,20.73,19.02,28.21,15.77,13.4,36.52,20.1,62.28,20.1s46.24-6.7,61.49-20.1c15.24-13.4,22.86-32.97,22.86-58.73s-7.63-45.33-22.86-58.73c-15.25-13.4-35.75-20.1-61.49-20.1s-46.51,6.7-62.28,20.1c-8.59,7.3-14.82,16.45-18.73,27.42h-73.58c2.98-14.58,8.11-28.19,15.45-40.82,6.4-11.04,14.36-20.92,23.81-29.69-17.71-6.64-33.2-13.12-36.17-15.05-9.73-6.31-18.01-12.87-24.83-19.71v-18.13l68.02-70.06c-11.02-9.55-20.19-20.59-27.42-33.21-12.35-21.54-18.52-45.45-18.52-71.73s6.17-50.85,18.52-72.13c12.34-21.28,30.35-38.36,54-51.24,23.65-12.87,44.21-19.32,85.14-19.32l245.28.3c-28.67-108.75-127.69-188.95-245.45-188.95h0c-140.19,0-253.83,113.64-253.83,253.83v463.61c0,140.19,113.64,253.83,253.83,253.83h0c140.19,0,253.83-113.64,253.83-253.83v-463.61c0-2.68-.06-5.35-.14-8.01l-126.04.37Z"/></svg></div></div>
   ${fortes.length ? `<div class="aviso"><b>Estudo com ${fortes.length} pendência(s) de dado.</b> Os números abaixo ainda não são conclusivos. Ver lista ao final.</div>` : ''}
   <section class="card"><h2>Resultado</h2><div class="kpis">${kpis(I)}</div>
   <p>${zV != null ? `O VGV pode cair até <b>${fP(-zV)}</b> antes de o lucro zerar. ` : ''}${zC != null ? `O custo da obra pode subir até <b>${fP(zC)}</b> antes de o lucro zerar.` : ''}</p></section>
